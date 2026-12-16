@@ -9,3 +9,6 @@ debug/
 helpers/extra_detector_yolo.py
 *.pt
 .pytest_cache/
+# Raspberry Pi: your own settings and the Python environment
+pi/settings.conf
+.venv/

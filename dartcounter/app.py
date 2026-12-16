@@ -211,7 +211,8 @@ def main():
     if args.no_gui:
         print("Final scores:", dict(zip(game.names, game.scores)), "| darts in current turn:", game.turn)
     src.release()
-    cv2.destroyAllWindows()
+    if not args.no_gui:
+        cv2.destroyAllWindows()   # (not available in the headless OpenCV used on the Raspberry Pi)
     return 0
 
 

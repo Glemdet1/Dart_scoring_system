@@ -1,0 +1,4 @@
+# Packages for the Raspberry Pi (no OpenCV window is used there, so the smaller "headless" OpenCV is enough)
+opencv-python-headless
+numpy
+onnxruntime
