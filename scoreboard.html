@@ -1,0 +1,543 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dart scoreboard</title>
+<style>
+  :root {
+    --bg: #0a0e14; --panel: #121923; --panel2: #18212d; --line: #263243;
+    --text: #eef3f8; --dim: #8796a8; --accent: #38bdf8; --good: #4ade80; --bad: #f87171; --gold: #fbbf24;
+    --p0: #38bdf8; --p1: #fb923c; --p2: #a3e635; --p3: #c084fc;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; overflow: hidden; }
+  body { display: flex; flex-direction: column; }
+  .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+
+  header { display: flex; align-items: center; gap: 16px; padding: 1.2vmin 2.4vmin; color: var(--dim);
+    font-size: clamp(14px, 2vmin, 26px); }
+  header .mode { color: var(--text); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  header .sp { flex: 1; }
+  .dot { display: inline-block; width: .7em; height: .7em; border-radius: 50%; background: var(--bad); margin-right: .5em; }
+  .dot.ok { background: var(--good); } .dot.wait { background: var(--gold); }
+
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+    gap: 2vmin; padding: 0 2.4vmin 2vmin; }
+  .left, .right { min-height: 0; display: flex; flex-direction: column; gap: 2vmin; }
+
+  /* player cards (501 / 301) */
+  .cards { flex: 1; min-height: 0; display: grid; gap: 2vmin; }
+  .cards.n1 { grid-template-columns: 1fr; }
+  .cards.n2 { grid-template-columns: 1fr 1fr; }
+  .cards.n3, .cards.n4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+  .card { position: relative; background: var(--panel); border: 2px solid var(--line); border-radius: 2vmin;
+    padding: 2vmin 2.4vmin; display: flex; flex-direction: column; justify-content: space-between; min-height: 0;
+    transition: border-color .3s, box-shadow .3s, transform .3s; opacity: .78; }
+  .card.active { opacity: 1; border-color: var(--c); box-shadow: 0 0 0 1px var(--c), 0 0 5vmin -1vmin var(--c); }
+  .card .name { display: flex; align-items: center; gap: .6em; font-size: clamp(16px, 3.2vmin, 40px); font-weight: 600; color: var(--c); }
+  .card .name i { width: .55em; height: .55em; border-radius: 50%; background: var(--c); }
+  .card .score { font-size: clamp(48px, 17vmin, 260px); font-weight: 800; line-height: .95; letter-spacing: -.02em; }
+  .cards.n3 .score, .cards.n4 .score { font-size: clamp(40px, 12vmin, 180px); }
+  .card .fin { min-height: 1.6em; }
+  .ways { display: flex; flex-direction: column; gap: .6vmin; }
+  .way { display: flex; align-items: center; gap: .5em; flex-wrap: wrap; }
+  .co { font-weight: 800; font-size: clamp(14px, 3vmin, 38px); line-height: 1; padding: .3em .6em; border-radius: .55em;
+    background: rgba(251,191,36,.10); border: 1px solid rgba(251,191,36,.45); color: var(--gold); }
+  .co.last { background: var(--gold); border-color: var(--gold); color: #1a1200; }
+  .arrow { color: var(--dim); font-size: clamp(12px, 2.2vmin, 28px); }
+  .fin .co { font-size: clamp(14px, 3vmin, 36px); }
+  .card .meta { display: flex; justify-content: space-between; align-items: flex-end; color: var(--dim); font-size: clamp(12px, 2.1vmin, 26px); gap: 1em; }
+  .chips { display: flex; gap: .4em; flex-wrap: wrap; }
+  .chip { background: var(--panel2); border: 1px solid var(--line); border-radius: .5em; padding: .1em .55em; color: var(--text); font-weight: 600; }
+  .chip.bust { color: var(--bad); border-color: var(--bad); }
+  .tag { position: absolute; top: 1.6vmin; right: 2vmin; font-size: clamp(12px, 2vmin, 24px); font-weight: 700;
+    padding: .15em .6em; border-radius: 99px; background: var(--c); color: #04121c; }
+  .tag.bust { background: var(--bad); color: #fff; }
+
+  /* cricket */
+  .cricket { flex: 1; min-height: 0; background: var(--panel); border: 2px solid var(--line); border-radius: 2vmin; padding: 1.4vmin 2vmin;
+    display: grid; grid-auto-rows: 1fr; align-items: stretch; }
+  .cricket .row { display: grid; align-items: center; border-bottom: 1px solid var(--line); }
+  .cricket .row:last-child { border-bottom: 0; }
+  .cricket .head .pn { text-align: center; color: var(--c); font-weight: 700; font-size: clamp(14px, 2.8vmin, 34px); opacity: .75; }
+  .cricket .head .pn.active { opacity: 1; text-shadow: 0 0 1.6vmin var(--c); }
+  .cricket .head .pp { display: block; color: var(--text); font-size: clamp(22px, 6vmin, 80px); font-weight: 800; }
+  .cricket .t { text-align: center; font-size: clamp(22px, 5vmin, 64px); font-weight: 800; color: var(--dim); }
+  .cricket .t.open { color: var(--text); }
+  .cricket .m { display: flex; justify-content: center; }
+  .cricket .m svg { width: clamp(28px, 6vmin, 80px); height: clamp(28px, 6vmin, 80px); }
+
+  /* right column */
+  .turn { background: var(--panel); border: 2px solid var(--line); border-radius: 2vmin; padding: 2vmin 2.4vmin; }
+  .turn h2 { margin: 0 0 1vmin; font-size: clamp(14px, 2.4vmin, 30px); font-weight: 600; color: var(--dim); }
+  .turn h2 b { color: var(--c); }
+  .slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.2vmin; }
+  .slot { background: var(--panel2); border: 1px solid var(--line); border-radius: 1.4vmin; padding: 1vmin 1.2vmin;
+    min-height: 9vmin; display: flex; flex-direction: column; justify-content: center; align-items: center; color: var(--dim); }
+  .slot .lab { font-size: clamp(20px, 5vmin, 64px); font-weight: 800; color: var(--text); line-height: 1; }
+  .slot .pts { font-size: clamp(11px, 2vmin, 24px); margin-top: .3em; }
+  .slot.pop { animation: pop .45s ease-out; border-color: var(--c); }
+  @keyframes pop { 0% { transform: scale(.6); opacity: 0; } 60% { transform: scale(1.12); } 100% { transform: scale(1); opacity: 1; } }
+  .sum { margin-top: 1.4vmin; display: flex; justify-content: space-between; align-items: baseline; font-size: clamp(14px, 2.6vmin, 32px); color: var(--dim); }
+  .sum b { color: var(--text); font-size: 1.5em; }
+  .sum .warn { color: var(--bad); font-weight: 800; }
+  .sum .hint { color: var(--gold); font-weight: 600; }
+  .checkout { margin-top: 1.4vmin; padding-top: 1.2vmin; border-top: 1px solid var(--line); }
+  .checkout h3 { margin: 0 0 .6vmin; font-size: clamp(12px, 2vmin, 24px); color: var(--dim); font-weight: 600; }
+  .boardbox { flex: 1; min-height: 0; background: var(--panel); border: 2px solid var(--line); border-radius: 2vmin;
+    position: relative; }
+  .boardbox svg { position: absolute; left: 1vmin; top: 1vmin; width: calc(100% - 2vmin); height: calc(100% - 2vmin); }
+
+  .slot { cursor: pointer; }
+  .slot.next { border-style: dashed; }
+  .slot:hover { border-color: var(--accent); }
+  .hintline { margin-top: 1vmin; color: var(--dim); font-size: clamp(11px, 1.7vmin, 20px); }
+  #winner { display: none; margin: 0 2.4vmin 1.2vmin; padding: 1.2vmin 2vmin; border-radius: 1.6vmin; background: linear-gradient(90deg, #14532d, #166534);
+    border: 2px solid var(--good); font-size: clamp(18px, 4vmin, 52px); font-weight: 800; text-align: center; }
+  #winner.show { display: block; }
+  #winner .btns { display: flex; gap: 1.2vmin; justify-content: center; margin-top: 1vmin; flex-wrap: wrap; }
+  #winner .btns button { font-size: clamp(14px, 2.4vmin, 28px); }
+  body.tv #winner .btns { display: none; }
+  #winner small { display: block; font-size: .42em; font-weight: 600; color: #bbf7d0; margin-top: .2em; }
+  .pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: .8vmin; margin-top: 1vmin; }
+  .pad button { padding: .7em 0; font-weight: 700; }
+  .pad button.wide { grid-column: span 2; }
+  .pad button.miss { color: var(--bad); }
+  /* controls */
+  footer { display: flex; gap: 1vmin; padding: 0 2.4vmin 1.6vmin; flex-wrap: wrap; }
+  body.tv footer { display: none; }
+  button { font: inherit; font-size: clamp(13px, 2vmin, 22px); color: var(--text); background: var(--panel2); border: 1px solid var(--line);
+    border-radius: .7em; padding: .6em 1.1em; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #04121c; border-color: var(--accent); font-weight: 700; }
+  button.danger:hover { border-color: var(--bad); }
+  footer .sp { flex: 1; }
+  footer input { font: inherit; font-size: clamp(13px, 2vmin, 22px); color: var(--text); background: var(--panel2); border: 1px solid var(--line);
+    border-radius: .7em; padding: .6em .9em; min-width: 16em; }
+  #toast { position: fixed; left: 50%; bottom: 9vmin; transform: translateX(-50%); background: var(--good); color: #04121c; font-weight: 700;
+    padding: .5em 1.4em; border-radius: 99px; z-index: 30; display: none; }
+  #toast.show { display: block; }
+
+  /* overlays */
+  .overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(5, 8, 12, .78); z-index: 10; }
+  .overlay.show { display: flex; }
+  .dialog { background: var(--panel); border: 1px solid var(--line); border-radius: 2vmin; padding: 3vmin; width: min(640px, 92vw); max-height: 92vh; overflow: auto; }
+  .dialog h1 { margin: 0 0 2vmin; font-size: clamp(20px, 3.4vmin, 40px); }
+  .dialog label { display: block; margin: 2vmin 0 .8vmin; color: var(--dim); font-size: clamp(12px, 1.8vmin, 20px); text-transform: uppercase; letter-spacing: .08em; }
+  .seg { display: flex; gap: .8vmin; flex-wrap: wrap; }
+  .seg button.on { background: var(--accent); color: #04121c; border-color: var(--accent); font-weight: 700; }
+  .names { display: grid; gap: .8vmin; }
+  .names input { font: inherit; font-size: clamp(14px, 2.2vmin, 24px); color: var(--text); background: var(--panel2);
+    border: 1px solid var(--line); border-radius: .6em; padding: .6em .8em; width: 100%; }
+  .names .row { display: flex; align-items: center; gap: 1vmin; }
+  .names .row i { width: .9em; height: .9em; border-radius: 50%; flex: none; }
+  .dialog .go { margin-top: 3vmin; display: flex; gap: 1vmin; justify-content: flex-end; }
+
+  #flash { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 20; pointer-events: none; }
+  #flash.show { display: flex; animation: fl 2.6s ease-out forwards; }
+  #flash span { font-size: clamp(40px, 14vmin, 220px); font-weight: 900; letter-spacing: .02em; text-align: center; padding: 0 4vmin;
+    text-shadow: 0 0 6vmin currentColor, 0 .6vmin 0 rgba(0,0,0,.5); }
+  @keyframes fl { 0% { opacity: 0; transform: scale(.7); } 10% { opacity: 1; transform: scale(1.06); } 20% { transform: scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
+
+  #conn { position: fixed; left: 50%; top: 1.2vmin; transform: translateX(-50%); background: var(--bad); color: #fff; font-weight: 700;
+    padding: .4em 1.2em; border-radius: 99px; z-index: 30; display: none; }
+  #conn.show { display: block; }
+
+  @media (max-width: 900px), (max-aspect-ratio: 1/1) {
+    html, body { overflow: auto; height: auto; }
+    main { grid-template-columns: 1fr; }
+    .boardbox { min-height: 90vw; }
+    .cards { min-height: 60vh; }
+    .cricket { min-height: 70vh; }
+  }
+</style>
+</head>
+<body>
+<div id="conn">Lost connection to the program</div>
+<div id="toast">Debug picture saved</div>
+<div id="flash"><span></span></div>
+
+<header>
+  <span class="mode" id="mode">Dart</span>
+  <span id="rule"></span>
+  <span class="sp"></span>
+  <span id="status"><span class="dot"></span><span id="stxt">...</span></span>
+</header>
+
+<div id="winner"></div>
+<main>
+  <section class="left" id="left"></section>
+  <section class="right">
+    <div class="turn" id="turn"></div>
+    <div class="boardbox" id="boardbox"></div>
+  </section>
+</main>
+
+<footer>
+  <button id="bUndo">↶ Undo dart</button>
+  <button id="bMiss">Miss (+0)</button>
+  <button id="bNext">Next turn ›</button>
+  <span class="sp"></span>
+  <input id="note" maxlength="200" placeholder="Note: what went wrong? (optional)">
+  <button id="bSnap" title="Save a debug picture + your note">📷 Debug picture</button>
+  <button id="bSound" title="Sound in this browser: 'Game on' and 'Game shot'">🔇 Sound: off</button>
+  <button id="bRef" title="Take a new picture of the empty board">Empty board = reference</button>
+  <button id="bNew" class="primary">New game</button>
+</footer>
+
+<div class="overlay" id="edit">
+  <div class="dialog">
+    <h1 id="editTitle">Edit dart</h1>
+    <div class="seg" id="multSeg">
+      <button data-v="1" class="on">Single</button><button data-v="2">Double</button><button data-v="3">Triple</button>
+    </div>
+    <div class="pad" id="pad"></div>
+    <div class="go" style="justify-content:space-between">
+      <button id="eRemove" class="danger">Remove dart</button>
+      <button id="eCancel">Close</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="setup">
+  <div class="dialog">
+    <h1>New game</h1>
+    <label>Game</label>
+    <div class="seg" id="modeSeg">
+      <button data-v="501" class="on">501</button><button data-v="301">301</button>
+      <button data-v="701">701</button><button data-v="cricket">Cricket</button>
+    </div>
+    <div id="doBox">
+      <label>Finish</label>
+      <div class="seg" id="doSeg"><button data-v="1" class="on">Double out</button><button data-v="0">Straight out</button></div>
+    </div>
+    <label>Number of players</label>
+    <div class="seg" id="cntSeg">
+      <button data-v="1">1</button><button data-v="2" class="on">2</button><button data-v="3">3</button><button data-v="4">4</button>
+    </div>
+    <label>Names</label>
+    <div class="names" id="names"></div>
+    <div class="go"><button id="sCancel">Cancel</button><button id="sGo" class="primary">Start game</button></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var COLORS = ["var(--p0)", "var(--p1)", "var(--p2)", "var(--p3)"];
+  var HEX = ["#38bdf8", "#fb923c", "#a3e635", "#c084fc"];
+  var NUM = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
+  var $ = function (id) { return document.getElementById(id); };
+  var tv = /[?&]tv/.test(location.search);
+  if (tv) document.body.classList.add("tv");
+
+  var dismissed = false, autoShown = false;
+  var last = "", prevTurn = 0, lastEvent = null, offline = 0, state = null;
+
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]; }); }
+
+  // ---------- dartboard ----------
+  function pt(r, a) { var t = a * Math.PI / 180; return [r * Math.sin(t), -r * Math.cos(t)]; }
+  function arc(r1, r2, a1, a2) {
+    var A = pt(r2, a1), B = pt(r2, a2), C = pt(r1, a2), D = pt(r1, a1);
+    return "M" + A + " A" + r2 + "," + r2 + " 0 0 1 " + B + " L" + C + " A" + r1 + "," + r1 + " 0 0 0 " + D + " Z";
+  }
+  var boardStatic = (function () {
+    var s = '<circle r="196" fill="#05080c"/>';
+    for (var i = 0; i < 20; i++) {
+      var a1 = i * 18 - 9, a2 = i * 18 + 9, dark = i % 2 === 0;
+      var single = dark ? "#1b1f26" : "#e9dfc6", ring = dark ? "#c8372d" : "#1f9d55";
+      s += '<path d="' + arc(15.9, 99, a1, a2) + '" fill="' + single + '"/>';
+      s += '<path d="' + arc(107, 162, a1, a2) + '" fill="' + single + '"/>';
+      s += '<path d="' + arc(99, 107, a1, a2) + '" fill="' + ring + '"/>';
+      s += '<path d="' + arc(162, 170, a1, a2) + '" fill="' + ring + '"/>';
+      var p = pt(183, i * 18);
+      s += '<text x="' + p[0] + '" y="' + p[1] + '" fill="#cbd5e1" font-size="17" font-weight="700" text-anchor="middle" dominant-baseline="central">' + NUM[i] + '</text>';
+    }
+    s += '<circle r="15.9" fill="#1f9d55"/><circle r="6.35" fill="#c8372d"/>';
+    s += '<g stroke="#9aa6b2" stroke-width=".6" opacity=".7" fill="none">';
+    [6.35, 15.9, 99, 107, 162, 170].forEach(function (r) { s += '<circle r="' + r + '"/>'; });
+    for (var k = 0; k < 20; k++) { var q1 = pt(15.9, k * 18 + 9), q2 = pt(170, k * 18 + 9); s += '<line x1="' + q1[0] + '" y1="' + q1[1] + '" x2="' + q2[0] + '" y2="' + q2[1] + '"/>'; }
+    return s + '</g>';
+  })();
+  function boardSvg(turn, cur) {
+    var m = "";
+    turn.forEach(function (d, i) {
+      if (d.x == null) return;
+      var x = Math.max(-195, Math.min(195, d.x)), y = Math.max(-195, Math.min(195, d.y));
+      m += '<g><circle cx="' + x + '" cy="' + y + '" r="11" fill="' + HEX[cur % 4] + '" stroke="#fff" stroke-width="2.5"/>' +
+           '<text x="' + x + '" y="' + y + '" font-size="13" font-weight="800" fill="#04121c" text-anchor="middle" dominant-baseline="central">' + (i + 1) + '</text></g>';
+    });
+    return '<svg viewBox="-205 -205 410 410" xmlns="http://www.w3.org/2000/svg">' + boardStatic + m + '</svg>';
+  }
+
+  // ---------- cricket marks ----------
+  function markSvg(n, color) {
+    var c = color, g = '<svg viewBox="0 0 40 40" fill="none" stroke="' + c + '" stroke-width="4.5" stroke-linecap="round">';
+    if (n >= 1) g += '<line x1="9" y1="31" x2="31" y2="9"/>';
+    if (n >= 2) g += '<line x1="9" y1="9" x2="31" y2="31"/>';
+    if (n >= 3) g += '<circle cx="20" cy="20" r="17"/>';
+    return g + '</svg>';
+  }
+
+  function coChips(way) {
+    return '<div class="way">' + way.map(function (w, i) {
+      return (i ? '<span class="arrow">›</span>' : "") + '<span class="co' + (i === way.length - 1 ? " last" : "") + '">' + esc(w) + "</span>";
+    }).join("") + "</div>";
+  }
+
+  function updateStatus(st) {
+    st = st || {};
+    var dot = !st.ready ? "" : (st.still ? "ok" : "wait");
+    $("status").innerHTML = '<span class="dot ' + dot + '"></span>' +
+      (!st.ready ? "Reference picture missing (empty board)" : st.clear ? "Remove the darts from the board to start" : (st.still ? "Ready" : "Waiting…") + (st.fps ? " · " + st.fps + " fps" : ""));
+  }
+
+  // ---------- render ----------
+  function render(s) {
+    var n = s.players.length, cur = s.cur, cricket = s.mode === "cricket";
+    $("mode").textContent = cricket ? "Cricket" : s.mode;
+    if (!s.started && !tv && !dismissed && !autoShown) { autoShown = true; setup.count = s.players.length; openSetup(); }
+    $("rule").textContent = !s.started ? "Game not started – open the page on a PC/phone and press New game" : cricket ? "15–20 and Bull · close with 3 marks" : (s.double_out ? "Double out" : "Straight out");
+
+
+    var L = "";
+    if (!cricket) {
+      L += '<div class="cards n' + n + '">';
+      s.players.forEach(function (p, i) {
+        var tag = "";
+        if (s.finished && s.winner === i) tag = '<span class="tag">WINNER</span>';
+        else if (p.active && s.bust) tag = '<span class="tag bust">BUST</span>';
+        else if (p.active) tag = '<span class="tag">THROWING</span>';
+        var chips = "";
+        if (p.last) {
+          if (p.last.bust) chips = '<span class="chip bust">BUST</span>';
+          p.last.darts.forEach(function (d) { chips += '<span class="chip">' + esc(d) + "</span>"; });
+        }
+        L += '<div class="card' + (p.active ? " active" : "") + '" style="--c:' + COLORS[i] + '">' + tag +
+          '<div class="name"><i></i>' + esc(p.name) + '</div>' +
+          '<div class="score num">' + p.score + '</div>' +
+          ('<div class="fin">' + (p.finish && p.finish.length ? coChips(p.finish) : "") + '</div>') +
+          '<div class="meta"><div><div>Last turn' + (p.last && !p.last.bust ? " · " + p.last.total : "") + '</div><div class="chips">' + (chips || "–") + '</div></div>' +
+          '<div style="text-align:right">Avg<br><b class="num" style="color:var(--text);font-size:1.5em">' + (p.avg == null ? "–" : p.avg) + '</b></div></div></div>';
+      });
+      L += "</div>";
+    } else {
+      var cols = "1fr " + s.players.map(function () { return "1fr"; }).join(" ");
+      var mid = Math.floor(n / 2);
+      L += '<div class="cricket" style="grid-template-rows: 1.5fr repeat(7, 1fr);">';
+      L += '<div class="row head" style="grid-template-columns:' + cols + '"><div></div>' +
+        s.players.map(function (p, i) {
+          return '<div class="pn' + (p.active ? " active" : "") + '" style="--c:' + COLORS[i] + '">' + esc(p.name) + '<span class="pp num">' + p.score + "</span></div>";
+        }).join("") + "</div>";
+      s.cricket.forEach(function (t, k) {
+        var allClosed = s.players.every(function (p) { return p.marks[k] >= 3; });
+        L += '<div class="row" style="grid-template-columns:' + cols + '"><div class="t' + (allClosed ? "" : " open") + '">' + (t === 25 ? "Bull" : t) + "</div>" +
+          s.players.map(function (p, i) { return '<div class="m">' + markSvg(p.marks[k], allClosed ? "#4b5a6d" : HEX[i]) + "</div>"; }).join("") + "</div>";
+      });
+      L += "</div>";
+    }
+    var wb = $("winner");
+    if (s.finished && s.winner_name) { 
+      if (wb.getAttribute("data-w") !== String(s.winner_name) + s.event.id) {
+        wb.setAttribute("data-w", String(s.winner_name) + s.event.id);
+        wb.innerHTML = "🏆 " + esc(s.winner_name) + " wins!" +
+          '<div class="btns"><button class="primary" id="wAgain">Play again (next player starts)</button><button id="wMenu">Back to start</button></div>';
+        $("wAgain").onclick = function () { act({type: "rematch"}); };
+        $("wMenu").onclick = openSetup;
+      }
+      wb.classList.add("show"); }
+    else { wb.classList.remove("show"); wb.removeAttribute("data-w"); }
+    $("left").innerHTML = L;
+
+    // current turn
+    var who = s.players[cur] ? s.players[cur].name : "";
+    var T = '<h2 style="--c:' + COLORS[cur] + '">' + (s.finished ? "Game over" : "Turn: <b>" + esc(who) + "</b>") + '</h2><div class="slots" style="--c:' + COLORS[cur] + '">';
+    for (var i = 0; i < 3; i++) {
+      var d = s.turn[i];
+      T += d ? '<div class="slot' + (i === s.turn.length - 1 && s.turn.length > prevTurn ? " pop" : "") + '" data-i="' + i + '"><div class="lab">' + esc(d.label) + '</div><div class="pts">' + d.pts + " pts</div></div>"
+             : '<div class="slot' + (i === s.turn.length && !s.finished ? " next" : "") + '" data-i="' + i + '"><div class="lab" style="color:var(--line)">–</div><div class="pts">' + (i === s.turn.length && !s.finished ? "tap to add" : "dart " + (i + 1)) + "</div></div>";
+    }
+    T += '</div><div class="hintline">Tap a dart to correct it</div>';
+    if (s.finished) {
+      T += '<div class="sum"><span>Winner</span><b>' + esc(s.players[s.winner].name) + "</b></div>";
+    } else if (s.bust) {
+      T += '<div class="sum"><span class="warn">BUST – score unchanged</span><b>' + s.turn_total + "</b></div>";
+    } else {
+      var txt = cricket ? "Points this turn" : "Total this turn";
+      var val = cricket ? s.players[cur].score - s.players[cur].committed : s.turn_total;
+      T += '<div class="sum"><span>' + txt + '</span><b class="num">' + val + "</b></div>";
+      if (!cricket && s.turn.length) T += '<div class="sum"><span>Left</span><b class="num">' + s.players[cur].score + "</b></div>";
+      if (s.complete) T += '<div class="sum"><span class="hint">Remove the darts</span><span></span></div>';
+    }
+    if (!cricket && s.checkout && s.checkout.ways && s.checkout.ways.length) {
+      T += '<div class="checkout"><h3>' + esc(s.checkout.who) + ' can finish with</h3><div class="ways">' +
+        s.checkout.ways.map(coChips).join("") + "</div></div>";
+    }
+    $("turn").innerHTML = T;
+    $("boardbox").innerHTML = boardSvg(s.turn, cur);
+    prevTurn = s.turn.length;
+  }
+
+  function flash(ev) {
+    var f = $("flash"), span = f.firstElementChild;
+    var colors = {win: "#4ade80", "180": "#fbbf24", ton: "#38bdf8", bust: "#f87171", big: "#38bdf8", start: "#fbbf24"};
+    span.style.color = colors[ev.kind] || "#fff";
+    span.innerHTML = esc(ev.text || "") + '<div style="font-size:.28em;font-weight:600;color:#fff;margin-top:.2em">' + esc(ev.who || "") + "</div>";
+    f.classList.remove("show"); void f.offsetWidth; f.classList.add("show");
+  }
+
+  function poll() {
+    var x = new XMLHttpRequest();
+    x.open("GET", "/api/state?_=" + Date.now());
+    x.timeout = 2000;
+    x.onload = function () {
+      offline = 0; $("conn").classList.remove("show");
+      try {
+        var raw = x.responseText, d = JSON.parse(raw);
+        updateStatus(d.status);
+        var st = d.status; delete d.status;           // fps / still change all the time: do not redraw for those
+        var key = JSON.stringify(d);
+        if (key !== last) {
+          last = key; state = d; render(d);
+          var ev = d.event;
+          if (lastEvent === null) lastEvent = ev.id;
+          else if (ev.id !== lastEvent) { lastEvent = ev.id; if (ev.kind) { flash(ev); sayEvent(ev); } }
+        }
+      } catch (e) { if (window.console) console.error(e && e.stack || e); }
+    };
+    x.onerror = x.ontimeout = function () { if (++offline > 3) $("conn").classList.add("show"); };
+    x.send();
+  }
+  setInterval(poll, 300); poll();
+
+  // ---------- sound (speech in this browser) ----------
+  var soundOn = false;
+  try { soundOn = localStorage.getItem("dartSound") === "1"; } catch (e) {}
+  function speak(t) {
+    if (!soundOn || !window.speechSynthesis) return;
+    try {
+      var u = new SpeechSynthesisUtterance(t); u.lang = "en-US"; u.rate = 0.95;
+      window.speechSynthesis.cancel(); window.speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  function sayEvent(ev) {
+    if (ev.kind === "start") speak("Game on");
+    else if (ev.kind === "win") speak("Game shot. " + (ev.who || "") + " wins the game");
+    else if (ev.kind === "180") speak("One hundred and eighty");
+  }
+  function showSound() { $("bSound").textContent = soundOn ? "🔊 Sound: on" : "🔇 Sound: off"; }
+  $("bSound").onclick = function () {
+    soundOn = !soundOn; showSound();
+    try { localStorage.setItem("dartSound", soundOn ? "1" : "0"); } catch (e) {}
+    if (soundOn) speak("Sound on");
+  };
+  showSound();
+  if (tv) { document.addEventListener("click", function () { if (!soundOn && window.speechSynthesis) { /* any click enables browser speech on a TV */ soundOn = true; try { localStorage.setItem("dartSound", "1"); } catch (e) {} } }); }
+
+  // ---------- fix a dart by hand ----------
+  var editIdx = 0, editMult = 1;
+  function drawPad() {
+    var b = "";
+    for (var n = 1; n <= 20; n++) b += '<button data-n="' + n + '">' + n + "</button>";
+    b += '<button data-n="25">25</button><button data-n="50" class="wide">Bull (50)</button><button data-n="0" class="wide miss">Miss</button>';
+    $("pad").innerHTML = b;
+  }
+  drawPad();
+  function openEdit(i) {
+    editIdx = i; editMult = 1;
+    Array.prototype.forEach.call($("multSeg").children, function (c) { c.classList.toggle("on", c.getAttribute("data-v") === "1"); });
+    var has = state && i < state.turn.length;
+    $("editTitle").textContent = (has ? "Edit dart " : "Add dart ") + (i + 1) + (has ? " (was " + state.turn[i].label + ")" : "");
+    $("eRemove").style.display = has && i === state.turn.length - 1 ? "" : "none";
+    $("edit").classList.add("show");
+  }
+  $("turn").onclick = function (e) {
+    var el = e.target.closest(".slot"); if (!el || !state) return;
+    var i = +el.getAttribute("data-i");
+    if (i > state.turn.length) return;       // only existing darts or the next free place
+    if (state.finished && i >= state.turn.length) return;
+    openEdit(i);
+  };
+  $("multSeg").onclick = function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    Array.prototype.forEach.call($("multSeg").children, function (c) { c.classList.toggle("on", c === b); });
+    editMult = +b.getAttribute("data-v");
+  };
+  $("pad").onclick = function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    var n = +b.getAttribute("data-n"), label;
+    if (n === 0) label = "Miss";
+    else if (n === 50) label = "Bull 50";
+    else if (n === 25) label = editMult === 1 ? "25" : "Bull 50";
+    else label = (editMult === 3 ? "T" : editMult === 2 ? "D" : "") + n;
+    act({type: "set", index: editIdx, label: label});
+    $("edit").classList.remove("show");
+  };
+  $("eCancel").onclick = function () { $("edit").classList.remove("show"); };
+  $("eRemove").onclick = function () { act({type: "undo"}); $("edit").classList.remove("show"); };
+
+  function act(a) {
+    var x = new XMLHttpRequest();
+    x.open("POST", "/api/action"); x.setRequestHeader("Content-Type", "application/json");
+    x.send(JSON.stringify(a));
+  }
+
+  $("bUndo").onclick = function () { act({type: "undo"}); };
+  $("bMiss").onclick = function () { act({type: "miss"}); };
+  $("bNext").onclick = function () { act({type: "next"}); };
+  $("bSnap").onclick = function () {
+    act({type: "snap", note: $("note").value});
+    $("note").value = "";
+    var t = $("toast"); t.classList.add("show"); setTimeout(function () { t.classList.remove("show"); }, 1800);
+  };
+  $("bRef").onclick = function () { if (confirm("Is the board completely empty (no darts)?")) act({type: "reference"}); };
+
+  // ---------- setup dialog ----------
+  var setup = {mode: "501", out: 1, count: 2, names: ["", "", "", ""]};
+  try { var sv = JSON.parse(localStorage.getItem("dartSetup") || "null"); if (sv) { setup.names = sv.names || setup.names; setup.count = sv.count || 2; } } catch (e) {}
+  function seg(id, key, cb) {
+    var el = $(id);
+    el.onclick = function (e) {
+      var b = e.target.closest("button"); if (!b) return;
+      Array.prototype.forEach.call(el.children, function (c) { c.classList.toggle("on", c === b); });
+      setup[key] = b.getAttribute("data-v"); if (cb) cb();
+    };
+  }
+  function drawNames() {
+    var h = "";
+    for (var i = 0; i < +setup.count; i++)
+      h += '<div class="row"><i style="background:' + HEX[i] + '"></i><input maxlength="14" placeholder="Player ' + (i + 1) + '" value="' + esc(setup.names[i] || "") + '" data-i="' + i + '"></div>';
+    $("names").innerHTML = h;
+  }
+  $("names").oninput = function (e) { setup.names[+e.target.getAttribute("data-i")] = e.target.value; };
+  seg("modeSeg", "mode", function () { $("doBox").style.display = setup.mode === "cricket" ? "none" : ""; });
+  seg("doSeg", "out"); seg("cntSeg", "count", drawNames);
+  function syncSeg() {
+    Array.prototype.forEach.call($("cntSeg").children, function (c) { c.classList.toggle("on", c.getAttribute("data-v") === String(setup.count)); });
+  }
+  function openSetup() { syncSeg(); drawNames(); $("setup").classList.add("show"); }
+  $("bNew").onclick = openSetup;
+  $("sCancel").onclick = function () { dismissed = true; $("setup").classList.remove("show"); };
+  $("sGo").onclick = function () {
+    var names = [];
+    for (var i = 0; i < +setup.count; i++) names.push((setup.names[i] || "").trim() || "Player " + (i + 1));
+    try { localStorage.setItem("dartSetup", JSON.stringify({names: setup.names, count: +setup.count})); } catch (e) {}
+    act({type: "new", mode: setup.mode, double_out: String(setup.out) === "1", names: names});
+    $("setup").classList.remove("show");
+  };
+  document.addEventListener("keydown", function (e) {
+    if (e.target.tagName === "INPUT") return;
+    if (e.key === "f" || e.key === "F") { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); }
+    if (e.key === "s") $("bSnap").onclick();
+    if (e.key === "u") act({type: "undo"});
+    if (e.key === "m") act({type: "miss"});
+    if (e.key === "n") act({type: "next"});
+  });
+  drawNames();
+})();
+</script>
+</body>
+</html>

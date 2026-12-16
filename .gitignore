@@ -1,0 +1,7 @@
+__pycache__/
+debug/
+empty_board.png
+*.mp4
+# private / AGPL helper detector (see README)
+*.pt
+extra_detector_yolo.py
