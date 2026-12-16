@@ -14,7 +14,6 @@ from .game import Game
 from .hud import draw_hud
 from .scorer import Scorer
 from .server import CalibApi, ScoreServer, handle_action, local_ip
-from .voice import PcVoice
 
 
 def main():
@@ -24,7 +23,7 @@ def main():
     ap.add_argument("--capture-size", default="1920x1080")
     ap.add_argument("--game", default="501", help="501, 301, ... or cricket (can be changed on the scoreboard page)")
     ap.add_argument("--port", type=int, default=8000, help="port of the web scoreboard")
-    ap.add_argument("--no-pc-sound", action="store_true", help="do not say 'Game on' through the pc's speakers")
+    ap.add_argument("--no-pc-sound", action="store_true", help=argparse.SUPPRESS)   # old option, does nothing
     ap.add_argument("--no-server", action="store_true", help="do not start the web scoreboard")
     ap.add_argument("--players", type=int, default=1, help="number of players (1v1 = 2)")
     ap.add_argument("--names", default="", help="names separated by commas, e.g. Alice,Bob")
@@ -119,8 +118,6 @@ def main():
                 print("NOT CALIBRATED: open the scoreboard page and calibrate there; scoring is off until then.")
         except OSError as e:
             print(f"Could not start the scoreboard server ({e}). Is the port already in use? Try --port 8001")
-    voice = PcVoice(not args.no_pc_sound)
-    last_ev = game.event["id"]
     show_overlay = False
     if not args.no_gui:
         cv2.namedWindow(WIN, cv2.WINDOW_AUTOSIZE)
@@ -170,9 +167,6 @@ def main():
                 still = scorer.process(frame, t, src.last_full)
                 while actions:
                     handle_action(actions.pop(0), scorer, game, frame, t, debug)
-                if game.event["id"] != last_ev:
-                    last_ev = game.event["id"]
-                    voice.say_event(game.event)
         except Exception:
             import traceback
             debug.log("ERROR in frame processing (continuing):\n" + traceback.format_exc())

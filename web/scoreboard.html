@@ -182,7 +182,6 @@
   <span class="sp"></span>
   <input id="note" maxlength="200" placeholder="Note: what went wrong? (optional)">
   <button id="bSnap" title="Save a debug picture + your note">📷 Debug picture</button>
-  <button id="bSound" title="Sound in this browser: 'Game on' and 'Game shot'">🔇 Sound: off</button>
   <a class="btn" id="bCal" href="/calibrate" title="Calibrate the camera view of the board (click 9 points)">&#128208; Calibrate</a>
   <button id="bRef" title="Take a new picture of the empty board">Empty board = reference</button>
   <button id="bNew" class="primary">New game</button>
@@ -405,7 +404,7 @@
           last = key; state = d; render(d);
           var ev = d.event;
           if (lastEvent === null) lastEvent = ev.id;
-          else if (ev.id !== lastEvent) { lastEvent = ev.id; if (ev.kind) { flash(ev); sayEvent(ev); } }
+          else if (ev.id !== lastEvent) { lastEvent = ev.id; if (ev.kind) { flash(ev); } }
         }
       } catch (e) { if (window.console) console.error(e && e.stack || e); }
     };
@@ -413,30 +412,6 @@
     x.send();
   }
   setInterval(poll, 300); poll();
-
-  // ---------- sound (speech in this browser) ----------
-  var soundOn = false;
-  try { soundOn = localStorage.getItem("dartSound") === "1"; } catch (e) {}
-  function speak(t) {
-    if (!soundOn || !window.speechSynthesis) return;
-    try {
-      var u = new SpeechSynthesisUtterance(t); u.lang = "en-US"; u.rate = 0.95;
-      window.speechSynthesis.cancel(); window.speechSynthesis.speak(u);
-    } catch (e) {}
-  }
-  function sayEvent(ev) {
-    if (ev.kind === "start") speak("Game on");
-    else if (ev.kind === "win") speak("Game shot. " + (ev.who || "") + " wins the game");
-    else if (ev.kind === "180") speak("One hundred and eighty");
-  }
-  function showSound() { $("bSound").textContent = soundOn ? "🔊 Sound: on" : "🔇 Sound: off"; }
-  $("bSound").onclick = function () {
-    soundOn = !soundOn; showSound();
-    try { localStorage.setItem("dartSound", soundOn ? "1" : "0"); } catch (e) {}
-    if (soundOn) speak("Sound on");
-  };
-  showSound();
-  if (tv) { document.addEventListener("click", function () { if (!soundOn && window.speechSynthesis) { /* any click enables browser speech on a TV */ soundOn = true; try { localStorage.setItem("dartSound", "1"); } catch (e) {} } }); }
 
   // ---------- fix a dart by hand ----------
   var editIdx = 0, editMult = 1;

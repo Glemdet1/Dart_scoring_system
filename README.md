@@ -14,7 +14,6 @@ Python/OpenCV program that counts darts automatically from a USB camera, with a 
 - 1-4 players, 501 / 301 / 701 and Cricket, double or straight out, checkout suggestions
 - Manual correction of any dart in the browser (also saves a debug picture and a log line automatically)
 - Calibration in the browser (`/calibrate`), also works from a phone
-- Voice on the PC: "Game on", "Game shot", "One hundred and eighty"
 - Add `?tv=1` to the address to hide the buttons (for a TV)
 - Camera: `--source 1` picks another camera, `--source video.mp4` runs on a recorded video, `--help` shows the rest
 
