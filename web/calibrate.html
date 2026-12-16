@@ -1,0 +1,689 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dart calibration</title>
+<style>
+  :root {
+    --bg: #0a0e14; --panel: #121923; --panel2: #18212d; --line: #263243;
+    --text: #eef3f8; --dim: #8796a8; --accent: #38bdf8; --good: #4ade80; --bad: #f87171; --gold: #fbbf24; --warn: #fb923c;
+    --gap: max(10px, 1.6vmin); --rad: max(12px, 1.6vmin);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  body { font-size: clamp(14px, 1.9vmin, 26px); min-height: 100%; }
+  .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+  b { font-weight: 800; color: var(--accent); }
+
+  header { display: flex; align-items: center; gap: 16px; padding: var(--gap) calc(var(--gap) * 1.5); color: var(--dim); font-size: 1.05em; }
+  header .mode { color: var(--text); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  header .sp { flex: 1; }
+  header a { color: var(--dim); text-decoration: none; }
+  header a:hover { color: var(--accent); }
+  .dot { display: inline-block; width: .7em; height: .7em; border-radius: 50%; background: var(--bad); margin-right: .5em; }
+  .dot.ok { background: var(--good); } .dot.wait { background: var(--gold); }
+
+  main { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 30vw, 520px); gap: var(--gap);
+    padding: 0 calc(var(--gap) * 1.5) calc(var(--gap) * 1.5); align-items: start; }
+  .left, .right { min-width: 0; display: flex; flex-direction: column; gap: var(--gap); }
+
+  .panel { background: var(--panel); border: 2px solid var(--line); border-radius: var(--rad); padding: var(--gap); }
+  .panel h2 { margin: 0 0 .5em; font-size: 1em; font-weight: 600; color: var(--dim); }
+
+  /* instruction */
+  .instr { display: flex; gap: var(--gap); align-items: center;
+    min-height: calc(clamp(84px, 11vmin, 150px) + 3.4em + 2 * var(--gap)); }
+  .instr .diag { flex: none; width: clamp(84px, 11vmin, 150px); text-align: center; color: var(--dim); font-size: .62em; line-height: 1.2; }
+  .instr .diag svg { width: 100%; display: block; }
+  .instr .txt { flex: 1; min-width: 0; }
+  #instrText { font-size: 1.3em; font-weight: 600; line-height: 1.3; }
+  #instrSub { color: var(--dim); margin-top: .35em; font-size: .92em; }
+  .prog { display: flex; gap: .45em; margin-top: .7em; }
+  .prog i { width: .9em; height: .9em; border-radius: 50%; border: 2px solid var(--line); }
+  .prog i.done { background: var(--accent); border-color: var(--accent); }
+  .prog i.cur { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(251,191,36,.3); }
+
+  /* picture */
+  .wrap { position: relative; background: #000; border: 2px solid var(--line); border-radius: var(--rad); overflow: hidden; }
+  canvas#cv { display: block; width: 100%; height: auto; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  canvas#cv.act { cursor: crosshair; touch-action: none; }
+  .ph { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center;
+    padding: 2em; color: var(--dim); font-size: 1.2em; }
+  .ph.bad { color: var(--bad); }
+  #loupe { position: fixed; z-index: 20; pointer-events: none; border: 2px solid #fff; border-radius: 12px;
+    box-shadow: 0 6px 30px rgba(0,0,0,.65); background: #000; }
+  .msg:empty { display: none; }
+  .msg { min-height: 1.4em; font-size: 1.05em; color: var(--dim); }
+  .msg.bad { color: var(--bad); font-weight: 600; }
+  .msg.good { color: var(--good); }
+
+  /* buttons (same look as scoreboard) */
+  button, a.btn { font: inherit; font-size: 1em; color: var(--text); background: var(--panel2); border: 1px solid var(--line);
+    border-radius: .7em; padding: .65em 1.1em; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center;
+    justify-content: center; gap: .4em; min-height: 44px; }
+  button:hover:not(:disabled), a.btn:hover { border-color: var(--accent); }
+  button:disabled { opacity: .4; cursor: default; }
+  button.primary, a.btn.primary { background: var(--accent); color: #04121c; border-color: var(--accent); font-weight: 700; }
+  button.good { background: var(--good); color: #04121c; border-color: var(--good); font-weight: 700; }
+  .row { display: flex; gap: .6em; flex-wrap: wrap; }
+  .row > * { flex: 1 1 auto; }
+
+  .pad { display: grid; grid-template-columns: repeat(3, 3.2em); grid-template-rows: repeat(2, 3.2em); gap: .4em; justify-content: center; margin-top: .6em; }
+  .pad button { padding: 0; font-size: 1.3em; min-height: 0; touch-action: manipulation; }
+  .pad .u { grid-column: 2; grid-row: 1; } .pad .l { grid-column: 1; grid-row: 2; }
+  .pad .d { grid-column: 2; grid-row: 2; } .pad .r { grid-column: 3; grid-row: 2; }
+  .hint { color: var(--dim); font-size: .9em; text-align: center; }
+
+  /* result */
+  .big { font-size: 3em; font-weight: 800; line-height: 1; }
+  .big small { font-size: .4em; font-weight: 600; color: var(--dim); margin-left: .3em; }
+  .verdict { font-weight: 700; margin-top: .4em; }
+  .advice { color: var(--dim); margin: .4em 0 var(--gap); }
+  .c-good { color: var(--good); } .c-warn { color: var(--warn); } .c-bad { color: var(--bad); }
+  .step-ok { color: var(--good); font-weight: 700; }
+
+  /* toggle switch */
+  label.sw { display: flex; align-items: center; gap: .7em; cursor: pointer; font-weight: 600; }
+  label.sw input { width: 1.3em; height: 1.3em; accent-color: var(--accent); }
+  .tinfo { color: var(--dim); font-size: .92em; margin-top: .5em; }
+
+  #conn { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); background: var(--bad); color: #fff; font-weight: 700;
+    padding: .4em 1.2em; border-radius: 99px; z-index: 30; max-width: 92vw; text-align: center; }
+
+  @media (max-width: 900px), (max-aspect-ratio: 1/1) {
+    main { grid-template-columns: 1fr; padding: 0 12px 24px; }
+    header { padding: 10px 12px; }
+    #instrText { font-size: 1.1em; }
+    .instr { padding: 10px 12px; }
+    .instr .diag { width: 72px; }
+    .instr { min-height: calc(72px + 3.4em + 24px); }
+    .pad { grid-template-columns: repeat(3, 3.4em); grid-template-rows: repeat(2, 3.4em); }
+    #pResult, #pSaved { order: -1; }   /* result right under the picture on a phone */
+  }
+</style>
+</head>
+<body>
+<div id="conn" hidden>Cannot reach the program. Is it running?</div>
+
+<header>
+  <a href="/">‹ Scoreboard</a>
+  <span class="mode">Calibration</span>
+  <span class="sp"></span>
+  <span id="status"><span class="dot" id="sdot"></span><span id="stxt">...</span></span>
+</header>
+
+<main>
+  <section class="left">
+    <div class="panel instr" id="instr">
+      <div class="diag" id="diag" hidden></div>
+      <div class="txt">
+        <div id="instrText">Loading…</div>
+        <div id="instrSub"></div>
+        <div class="prog" id="prog"></div>
+      </div>
+    </div>
+    <div class="wrap" id="wrap">
+      <canvas id="cv" width="1280" height="720"></canvas>
+      <div class="ph" id="ph">Waiting for the camera picture…</div>
+    </div>
+    <div class="msg" id="msg"></div>
+  </section>
+
+  <section class="right">
+    <div class="panel" id="pTools">
+      <h2>Clicking tools</h2>
+      <div class="row">
+        <button id="bUndo">↶ Undo</button>
+        <button id="bRestart">Restart</button>
+        <button id="bRefresh" title="Fetch a new camera picture (clears the points)">Refresh picture</button>
+      </div>
+      <div class="pad" id="pad">
+        <button class="u" data-dx="0" data-dy="-1" aria-label="Move last point up">↑</button>
+        <button class="l" data-dx="-1" data-dy="0" aria-label="Move last point left">←</button>
+        <button class="d" data-dx="0" data-dy="1" aria-label="Move last point down">↓</button>
+        <button class="r" data-dx="1" data-dy="0" aria-label="Move last point right">→</button>
+      </div>
+      <div class="hint" style="margin-top:.5em">Nudge the last point by 1 pixel (arrow keys work too)</div>
+    </div>
+
+    <div class="panel" id="pResult" hidden>
+      <h2>Result</h2>
+      <div class="big num" id="errVal">…</div>
+      <div class="verdict" id="errWord"></div>
+      <div class="advice" id="errAdvice"></div>
+      <div class="row">
+        <button class="primary" id="bSave">Save calibration</button>
+        <button id="bAgain">Try again</button>
+      </div>
+    </div>
+
+    <div class="panel" id="pSaved" hidden>
+      <h2>Calibration saved</h2>
+      <div class="step-ok" id="savedLine">✓ Saved. The old empty-board picture was cleared.</div>
+      <div class="advice" style="margin-top:.6em">Next step: take a picture of the <b>empty</b> board. Remove all darts and keep <b>your hands away from the board</b>, then press the button.</div>
+      <div class="row">
+        <button class="primary" id="bRef">Take empty board picture</button>
+      </div>
+      <div class="msg" id="refMsg" style="margin:.6em 0"></div>
+      <div class="row">
+        <a class="btn" id="bGo" href="/">Go to scoreboard</a>
+        <button id="bRecal">Calibrate again</button>
+      </div>
+    </div>
+
+    <div class="panel" id="pCur">
+      <h2>Check the saved calibration</h2>
+      <label class="sw"><input type="checkbox" id="tgl"> Show current calibration</label>
+      <div class="tinfo" id="tinfo"></div>
+    </div>
+  </section>
+</main>
+
+<canvas id="loupe" hidden></canvas>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]; }); }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+  var cv = $("cv"), ctx = cv.getContext("2d");
+  var lc = $("loupe"), lctx = lc.getContext("2d");
+
+  // mode: live (picture runs, no points yet) | click (frozen, placing points) | preview (9 points, result shown) | saved
+  var S = {
+    mode: "live", steps: [], fs: [1280, 720], bmp: null, points: [], overlay: null, err: null, previewErr: null, busy: false,
+    cur: {has: false, err: null, overlay: null}, showCur: false, loaded: false, frameErr: null, fetching: false,
+    refState: "", reqId: 0, touch: false
+  };
+  function N() { return S.steps.length || 9; }
+  function K() { return S.bmp ? S.fs[0] / S.bmp.width : 1; }   // frame_size px per picture px (normally 1)
+
+  // ---------- network ----------
+  var fails = 0;
+  function netFail() { if (++fails >= 2) $("conn").hidden = false; }
+  function netOk() { fails = 0; $("conn").hidden = true; }
+  // never rejects: {net:true} when the server cannot be reached, else {status, json}
+  function req(method, url, body) {
+    var o = {method: method, cache: "no-store"};
+    if (body !== undefined) { o.headers = {"Content-Type": "application/json"}; o.body = JSON.stringify(body); }
+    return fetch(url, o).then(function (r) {
+      return r.text().then(function (t) {
+        var j = null; try { j = JSON.parse(t); } catch (e) {}
+        return {status: r.status, json: j};
+      });
+    }, function () { return {net: true}; });
+  }
+  function errText(r) {
+    if (r.net) return "Cannot reach the program. Is it still running? Check the connection and try again.";
+    if (r.json && r.json.error) return String(r.json.error);
+    return "The program answered with an error (HTTP " + r.status + ").";
+  }
+
+  function loadCalib() {
+    return req("GET", "/api/calib").then(function (r) {
+      if (r.net) { netFail(); ui(); return false; }
+      netOk();
+      if (r.status !== 200 || !r.json) { setMsg(errText(r), "bad"); return false; }
+      var j = r.json;
+      if (!j.steps || !j.steps.length) { setMsg("The program sent no calibration steps (server problem).", "bad"); return false; }
+      S.steps = j.steps;
+      if (j.frame_size) S.fs = j.frame_size;
+      S.cur = {has: !!(j.has_calibration && j.overlay), err: j.mean_error_mm, overlay: j.overlay};
+      S.loaded = true;
+      if (S.msgKind === "bad") setMsg("", "");
+      ui(); draw();
+      return true;
+    });
+  }
+
+  // ---------- camera picture ----------
+  function setBmp(b) {
+    var old = S.bmp; S.bmp = b;
+    if (cv.width !== b.width || cv.height !== b.height) { cv.width = b.width; cv.height = b.height; }
+    if (old && old.close && old !== b) { try { old.close(); } catch (e) {} }
+  }
+  function toBitmap(blob) {
+    if (window.createImageBitmap) return createImageBitmap(blob);
+    return new Promise(function (res, rej) {
+      var im = new Image(), u = URL.createObjectURL(blob);
+      im.onload = function () { res(im); }; im.onerror = rej; im.src = u;
+    });
+  }
+  function fetchFrame() {
+    if (S.fetching) return Promise.resolve();
+    S.fetching = true;
+    return fetch("/api/frame.jpg?_=" + Date.now(), {cache: "no-store"}).then(function (r) {
+      if (!r.ok) throw {http: r.status};
+      return r.blob();
+    }).then(toBitmap).then(function (b) {
+      S.fetching = false; netOk(); S.frameErr = null;
+      if (S.mode === "live" || S.mode === "saved") { setBmp(b); draw(); }   // never replace a frozen picture
+      ui();
+    }, function (e) {
+      S.fetching = false;
+      if (e && e.http) { netOk(); S.frameErr = "No camera picture yet (HTTP " + e.http + "). Is the camera connected and running in the program?"; }
+      else if (e && e.http === undefined && !(e instanceof TypeError)) S.frameErr = "The camera picture could not be read.";
+      else { netFail(); S.frameErr = "Cannot reach the program."; }
+      ui();
+    });
+  }
+  setInterval(function () { if (S.mode === "live" || S.mode === "saved") fetchFrame(); }, 500);
+
+  // ---------- drawing ----------
+  var RING = {bull_inner: "#ff2d2d", bull_outer: "#00ff00", triple_inner: "#00c8ff", triple_outer: "#00c8ff",
+              double_inner: "#ffc800", double_outer: "#ffc800"};
+  function drawOverlay(c, ov, sc, k) {
+    var lw = 1.6 * sc, i, j, p;
+    c.lineJoin = "round"; c.lineCap = "round";
+    function path(pts, close) {
+      c.beginPath();
+      for (j = 0; j < pts.length; j++) { var x = pts[j][0] / k, y = pts[j][1] / k; if (j) c.lineTo(x, y); else c.moveTo(x, y); }
+      if (close) c.closePath();
+    }
+    function stroke(col) {
+      c.strokeStyle = "rgba(0,0,0,.45)"; c.lineWidth = lw * 2.4; c.stroke();
+      c.strokeStyle = col; c.lineWidth = lw; c.stroke();
+    }
+    (ov.wires || []).forEach(function (w) { path(w, false); stroke("#ff00ff"); });
+    (ov.rings || []).forEach(function (r) { path(r.pts || [], true); stroke(RING[r.name] || "#fff"); });
+    c.font = "800 " + (14 * sc) + "px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+    c.lineJoin = "round";
+    (ov.numbers || []).forEach(function (n) {
+      var x = n.x / k, y = n.y / k;
+      c.strokeStyle = "#000"; c.lineWidth = 3.5 * sc; c.strokeText(String(n.n), x, y);
+      c.fillStyle = "#ffe600"; c.fillText(String(n.n), x, y);
+    });
+  }
+  function drawPoints(c, sc) {
+    S.points.forEach(function (p, i) {
+      var last = i === S.points.length - 1, r = (last ? 7 : 6) * sc;
+      c.beginPath(); c.arc(p[0], p[1], r, 0, 7);
+      c.strokeStyle = "#000"; c.lineWidth = 4.2 * sc; c.stroke();
+      c.strokeStyle = last ? "#38bdf8" : "#fff"; c.lineWidth = 2 * sc; c.stroke();
+      c.beginPath(); c.arc(p[0], p[1], 1.4 * sc, 0, 7); c.fillStyle = "#ff2d2d"; c.fill();
+      c.font = "800 " + (13 * sc) + "px system-ui, sans-serif"; c.textAlign = "left"; c.textBaseline = "alphabetic";
+      c.lineJoin = "round"; c.strokeStyle = "#000"; c.lineWidth = 4 * sc; c.strokeText(String(i + 1), p[0] + 9 * sc, p[1] - 8 * sc);
+      c.fillStyle = last ? "#38bdf8" : "#fff"; c.fillText(String(i + 1), p[0] + 9 * sc, p[1] - 8 * sc);
+    });
+  }
+  function draw() {
+    if (!S.bmp) { ctx.clearRect(0, 0, cv.width, cv.height); return; }
+    ctx.drawImage(S.bmp, 0, 0);
+    var sc = cv.width / Math.max(1, cv.getBoundingClientRect().width);   // picture px per screen px
+    var ov = null;
+    if (S.mode === "preview" || S.mode === "saved") ov = S.overlay;
+    else if (S.mode === "live" && S.showCur && S.cur.has) ov = S.cur.overlay;
+    if (ov) drawOverlay(ctx, ov, sc, K());
+    if (S.mode === "click" || S.mode === "preview") drawPoints(ctx, sc);
+  }
+  window.addEventListener("resize", function () { sizeLoupe(); draw(); });
+
+  // ---------- loupe ----------
+  var ZOOM = 6, LS = 240, DPR = 1;
+  function sizeLoupe() {
+    LS = Math.min(240, Math.max(150, Math.round(window.innerWidth * 0.52)));
+    DPR = Math.min(2, window.devicePixelRatio || 1);
+    lc.style.width = lc.style.height = LS + "px";
+    lc.width = lc.height = Math.round(LS * DPR);
+  }
+  sizeLoupe();
+  function renderLoupe(bx, by) {
+    var c = lctx, W = lc.width, win = LS / ZOOM, x0 = bx - win / 2, y0 = by - win / 2, f = W / win;
+    c.fillStyle = "#000"; c.fillRect(0, 0, W, W);
+    c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "high";
+    c.drawImage(S.bmp, x0, y0, win, win, 0, 0, W, W);
+    S.points.forEach(function (p, i) {
+      var x = (p[0] - x0) * f, y = (p[1] - y0) * f;
+      if (x < -20 || y < -20 || x > W + 20 || y > W + 20) return;
+      c.beginPath(); c.arc(x, y, 7 * DPR, 0, 7); c.strokeStyle = "rgba(255,255,255,.9)"; c.lineWidth = 1.5 * DPR; c.stroke();
+      c.font = "800 " + (12 * DPR) + "px system-ui, sans-serif"; c.fillStyle = "#fff"; c.textAlign = "left"; c.textBaseline = "alphabetic";
+      c.strokeStyle = "#000"; c.lineWidth = 3 * DPR; c.strokeText(String(i + 1), x + 9 * DPR, y - 7 * DPR); c.fillText(String(i + 1), x + 9 * DPR, y - 7 * DPR);
+    });
+    var m = W / 2, gap = 8 * DPR;     // yellow crosshair with a gap in the middle, like the desktop tool
+    c.beginPath();
+    c.moveTo(m, 0); c.lineTo(m, m - gap); c.moveTo(m, m + gap); c.lineTo(m, W);
+    c.moveTo(0, m); c.lineTo(m - gap, m); c.moveTo(m + gap, m); c.lineTo(W, m);
+    c.strokeStyle = "rgba(0,0,0,.6)"; c.lineWidth = 3 * DPR; c.stroke();
+    c.strokeStyle = "#ffe600"; c.lineWidth = 1.2 * DPR; c.stroke();
+    c.font = "700 " + (12 * DPR) + "px system-ui, sans-serif"; c.textAlign = "left"; c.textBaseline = "alphabetic";
+    var t = "x " + Math.round(bx * K()) + "  y " + Math.round(by * K());
+    c.strokeStyle = "#000"; c.lineWidth = 3 * DPR; c.strokeText(t, 6 * DPR, W - 6 * DPR); c.fillStyle = "#fff"; c.fillText(t, 6 * DPR, W - 6 * DPR);
+  }
+  function placeLoupe(left, top) {
+    var vw = window.innerWidth, vh = window.innerHeight;
+    lc.style.left = clamp(left, 6, Math.max(6, vw - LS - 6)) + "px";
+    lc.style.top = clamp(top, 6, Math.max(6, vh - LS - 6)) + "px";
+  }
+  function showLoupe(e) {       // follows the pointer / finger
+    if (!S.bmp) return;
+    var b = toBmp(e.clientX, e.clientY);
+    renderLoupe(b[0], b[1]);
+    var x = e.clientX, y = e.clientY, vw = window.innerWidth, left, top;
+    if (e.pointerType !== "mouse") {           // finger: loupe above it, so the finger does not hide it
+      left = x - LS / 2; top = y - LS - 56;
+      if (top < 6) { left = x < vw / 2 ? x + 44 : x - 44 - LS; top = y - LS / 2; }   // near the top: beside the finger
+    } else {
+      left = x + 30; if (left + LS > vw - 6) left = x - 30 - LS;
+      top = y - LS - 30; if (top < 6) top = y + 30;
+    }
+    placeLoupe(left, top);
+    lc.hidden = false;
+  }
+  var nudgeTimer = 0;
+  function showLoupeOnLast() {  // after a nudge: show the result magnified at the top of the picture
+    if (!S.bmp || !S.points.length) return;
+    var p = S.points[S.points.length - 1], r = cv.getBoundingClientRect();
+    renderLoupe(p[0], p[1]);
+    var onTop = r.top > LS + 20 ? r.top - LS - 8 : r.top + 8;
+    placeLoupe(r.left + (r.width - LS) / 2, onTop);
+    lc.hidden = false;
+    clearTimeout(nudgeTimer); nudgeTimer = setTimeout(function () { lc.hidden = true; }, 1600);
+  }
+  function hideLoupe() { lc.hidden = true; }
+
+  function toBmp(cx, cy) {
+    var r = cv.getBoundingClientRect();
+    return [clamp((cx - r.left) * cv.width / r.width, 0, cv.width - 1), clamp((cy - r.top) * cv.height / r.height, 0, cv.height - 1)];
+  }
+  function r1(v) { return Math.round(v * 10) / 10; }
+
+  // ---------- pointer (mouse AND touch) ----------
+  var down = false, lastE = null;
+  cv.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  cv.addEventListener("pointerdown", function (e) {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (!(S.mode === "live" || S.mode === "click") || !S.bmp) return;
+    S.touch = e.pointerType !== "mouse";
+    if (S.mode === "live") freeze();
+    down = true; lastE = e;
+    try { cv.setPointerCapture(e.pointerId); } catch (x) {}
+    clearTimeout(nudgeTimer);
+    showLoupe(e);
+    e.preventDefault();
+  });
+  cv.addEventListener("pointermove", function (e) {
+    if (!(S.mode === "live" || S.mode === "click") || !S.bmp) return;
+    if (e.pointerType === "mouse" || down) { lastE = e; showLoupe(e); }
+  });
+  cv.addEventListener("pointerup", function (e) {
+    if (!down) return;
+    down = false;
+    if (S.mode === "click") { var b = toBmp(e.clientX, e.clientY); addPoint([r1(b[0]), r1(b[1])]); }
+    if (e.pointerType !== "mouse") hideLoupe(); else showLoupe(e);
+  });
+  cv.addEventListener("pointercancel", function () { down = false; hideLoupe(); });
+  cv.addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse" && !down) hideLoupe(); });
+
+  // ---------- flow ----------
+  function freeze() {
+    S.mode = "click"; S.points = []; S.overlay = null; S.previewErr = null;
+    S.showCur = false; $("tgl").checked = false;
+    setMsg("", ""); ui(); draw();
+  }
+  function addPoint(p) {
+    if (S.points.length >= N()) return;
+    S.points.push(p);
+    if (S.points.length === N()) { S.mode = "preview"; requestPreview(); }
+    ui(); draw();
+  }
+  function undo() {
+    if (!S.points.length || !(S.mode === "click" || S.mode === "preview")) return;
+    S.points.pop(); S.mode = "click"; S.overlay = null; S.previewErr = null; S.busy = false; S.reqId++;
+    setMsg("", ""); ui(); draw();
+  }
+  function restart() {
+    if (S.mode === "live") return;
+    S.points = []; S.mode = "click"; S.overlay = null; S.previewErr = null; S.busy = false; S.reqId++;
+    setMsg("", ""); ui(); draw();
+  }
+  function goLive() {       // fresh picture, no points
+    S.points = []; S.mode = "live"; S.overlay = null; S.previewErr = null; S.busy = false; S.reqId++; S.refState = "";
+    setMsg("", ""); ui(); draw(); fetchFrame();
+  }
+  function nudge(dx, dy) {
+    if (!(S.mode === "click" || S.mode === "preview") || !S.points.length) return;
+    var p = S.points[S.points.length - 1];
+    p[0] = r1(clamp(p[0] + dx, 0, cv.width - 1)); p[1] = r1(clamp(p[1] + dy, 0, cv.height - 1));
+    draw(); showLoupeOnLast();
+    if (S.mode === "preview") { clearTimeout(nudge.t); S.busy = true; S.overlay = null; ui(); nudge.t = setTimeout(requestPreview, 350); }
+  }
+  function sendPoints() { var k = K(); return S.points.map(function (p) { return [r1(p[0] * k), r1(p[1] * k)]; }); }
+  function requestPreview() {
+    var id = ++S.reqId; S.busy = true; S.previewErr = null; ui();
+    req("POST", "/api/calib", {points: sendPoints(), save: false}).then(function (r) {
+      if (id !== S.reqId || S.mode !== "preview") return;
+      S.busy = false;
+      if (r.net) netFail(); else netOk();
+      if (!r.net && r.json && r.json.ok) { S.overlay = r.json.overlay; S.err = r.json.mean_error_mm; S.previewErr = null; }
+      else { S.overlay = null; S.previewErr = errText(r); }
+      ui(); draw();
+    });
+  }
+  function save() {
+    if (S.mode !== "preview" || S.busy || S.previewErr) return;
+    var id = ++S.reqId; S.busy = true; ui();
+    req("POST", "/api/calib", {points: sendPoints(), save: true}).then(function (r) {
+      if (id !== S.reqId || S.mode !== "preview") return;
+      S.busy = false;
+      if (!r.net && r.json && r.json.ok && r.json.saved) {
+        S.mode = "saved"; S.overlay = r.json.overlay || S.overlay; S.err = r.json.mean_error_mm;
+        S.cur = {has: true, err: S.err, overlay: S.overlay}; S.refState = ""; S.points = [];
+        setMsg("", ""); ui(); draw(); fetchFrame();
+      } else {
+        var t = (!r.net && r.json && r.json.ok) ? "The program did not save the calibration." : errText(r);
+        setMsg("Saving failed: " + t, "bad"); ui();
+      }
+    });
+  }
+  function takeReference() {
+    S.refState = "busy"; ui();
+    req("POST", "/api/action", {type: "reference"}).then(function (r) {
+      if (!r.net && r.status >= 200 && r.status < 300 && !(r.json && r.json.ok === false)) S.refState = "done";
+      else { S.refState = "error:" + errText(r); }
+      ui();
+    });
+  }
+
+  // ---------- messages / UI ----------
+  function setMsg(t, kind) { S.userMsg = t; S.msgKind = kind; renderMsg(); }
+  function renderMsg() {
+    var m = $("msg"), t = S.userMsg || "", k = S.msgKind || "";
+    if (!t && S.bmp && S.frameErr && (S.mode === "live" || S.mode === "saved")) { t = S.frameErr + " Showing the last picture."; k = "bad"; }
+    m.textContent = t; m.className = "msg " + k;
+  }
+
+  // small board picture: shows where the current point is (board drawn with 20 at the top)
+  var NUM = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
+  function ptf(r, a) { var t = a * Math.PI / 180; return [r * Math.sin(t), -r * Math.cos(t)]; }
+  function arc(r1_, r2, a1, a2) {
+    var A = ptf(r2, a1), B = ptf(r2, a2), C = ptf(r1_, a2), D = ptf(r1_, a1);
+    return "M" + A + " A" + r2 + "," + r2 + " 0 0 1 " + B + " L" + C + " A" + r1_ + "," + r1_ + " 0 0 0 " + D + " Z";
+  }
+  var boardSvg = (function () {
+    var s = '<circle r="196" fill="#05080c"/>';
+    for (var i = 0; i < 20; i++) {
+      var a1 = i * 18 - 9, a2 = i * 18 + 9, dark = i % 2 === 0;
+      var single = dark ? "#1b1f26" : "#e9dfc6", ring = dark ? "#c8372d" : "#1f9d55";
+      s += '<path d="' + arc(15.9, 99, a1, a2) + '" fill="' + single + '"/><path d="' + arc(107, 162, a1, a2) + '" fill="' + single + '"/>' +
+           '<path d="' + arc(99, 107, a1, a2) + '" fill="' + ring + '"/><path d="' + arc(162, 170, a1, a2) + '" fill="' + ring + '"/>';
+      var p = ptf(184, i * 18);
+      s += '<text x="' + p[0] + '" y="' + p[1] + '" fill="#cbd5e1" font-size="17" font-weight="700" text-anchor="middle" dominant-baseline="central">' + NUM[i] + '</text>';
+    }
+    return s + '<circle r="15.9" fill="#1f9d55"/><circle r="6.35" fill="#c8372d"/>';
+  })();
+  var ANG = [9, 99, 189, 279];
+  function targetOf(i) {     // same order as dartboard_calibrate.STEPS
+    if (i < 8) return ptf(i < 4 ? 170 : 107, ANG[i % 4]);
+    return [0, 0];
+  }
+  function diagram(i) {
+    var t = targetOf(i);
+    return '<svg viewBox="-205 -205 410 410" xmlns="http://www.w3.org/2000/svg">' + boardSvg +
+      '<circle cx="' + t[0] + '" cy="' + t[1] + '" r="17" fill="none" stroke="#000" stroke-width="9"/>' +
+      '<circle cx="' + t[0] + '" cy="' + t[1] + '" r="17" fill="none" stroke="#fbbf24" stroke-width="5"/>' +
+      '<circle cx="' + t[0] + '" cy="' + t[1] + '" r="3" fill="#fbbf24"/></svg>' +
+      '<div>Board with 20 at the top. Your camera may see it rotated.</div>';
+  }
+
+  function errClass(e) { return e < 1.5 ? "good" : e <= 3 ? "warn" : "bad"; }
+
+  var lastDiag = -2;
+  function ui() {
+    var n = N(), m = S.mode, i = S.points.length;
+    var haveBmp = !!S.bmp;
+
+    // header status
+    var dot = $("sdot");
+    if (!haveBmp) { dot.className = "dot"; $("stxt").textContent = S.frameErr ? "No picture" : "Waiting for picture…"; }
+    else if (m === "click" || m === "preview") { dot.className = "dot wait"; $("stxt").textContent = "Picture frozen"; }
+    else if (S.frameErr) { dot.className = "dot wait"; $("stxt").textContent = "Picture lost"; }
+    else { dot.className = "dot ok"; $("stxt").textContent = "Live picture"; }
+
+    // placeholder over the canvas
+    var ph = $("ph");
+    ph.hidden = haveBmp;
+    ph.className = "ph" + (S.frameErr || (!S.loaded && fails >= 2) ? " bad" : "");
+    if (!haveBmp) ph.textContent = fails >= 2 ? "Cannot reach the program. Is it running? Trying again…" : (S.frameErr || "Waiting for the camera picture…");
+    renderMsg();
+
+    cv.classList.toggle("act", m === "live" || m === "click");
+
+    // instruction
+    var step = S.steps[Math.min(i, n - 1)], txt = "", sub = "", showDiag = false;
+    if (!S.loaded) { txt = fails >= 2 ? "Cannot reach the program" : "Loading…"; sub = fails >= 2 ? "Start the dart program, then this page connects by itself." : ""; }
+    else if (m === "live" && S.showCur) {
+      txt = "Checking the saved calibration";
+      sub = S.cur.has ? "Do the coloured lines sit exactly on the wires of the board? If not, switch this off and calibrate again."
+                      : "There is no saved calibration yet.";
+    } else if (m === "live" || m === "click") {
+      txt = "Point " + (i + 1) + " of " + n + ": click the " + esc(step.label).replace(/\b[A-Z]{3,}\b/g, "<b>$&</b>");
+      sub = m === "live" ? "The picture freezes when you start clicking. Make sure the whole board is visible and the board is empty."
+                         : "Press and slide until the cross sits exactly on the spot, then release. Zoom is shown beside your pointer.";
+      showDiag = true;
+    } else if (m === "preview") {
+      txt = "All " + n + " points placed";
+      sub = S.busy ? "Checking…" : S.previewErr ? "The program could not use these points." : "Do the coloured lines sit on the wires of the board? You can still nudge the last point, or press Undo.";
+    } else if (m === "saved") {
+      txt = "Calibration saved";
+      sub = "Next step: take the empty-board picture.";
+    }
+    $("instrText").innerHTML = txt; $("instrSub").textContent = sub;
+    var dg = $("diag"); dg.hidden = !showDiag;
+    if (showDiag && lastDiag !== i) { dg.innerHTML = diagram(i); lastDiag = i; }
+    var pr = "";
+    if ((m === "live" && !S.showCur) || m === "click" || m === "preview") for (var k = 0; k < n; k++) pr += '<i class="' + (k < i ? "done" : k === i ? "cur" : "") + '"></i>';
+    $("prog").innerHTML = pr; $("prog").hidden = !pr;
+
+    // panels
+    $("pTools").hidden = !(m === "live" || m === "click" || m === "preview");
+    $("pResult").hidden = m !== "preview";
+    $("pSaved").hidden = m !== "saved";
+    $("pCur").hidden = m !== "live";
+    $("bUndo").disabled = !(i > 0 && (m === "click" || m === "preview"));
+    $("bRestart").disabled = !(m === "click" || m === "preview") || i === 0;
+    Array.prototype.forEach.call($("pad").children, function (b) { b.disabled = !(i > 0 && (m === "click" || m === "preview")); });
+
+    // result
+    if (m === "preview") {
+      var ev = $("errVal"), ew = $("errWord"), ea = $("errAdvice");
+      if (S.busy) { ev.className = "big num"; ev.textContent = "…"; ew.textContent = "Calculating…"; ew.className = "verdict"; ea.textContent = ""; }
+      else if (S.previewErr) {
+        ev.className = "big num c-bad"; ev.textContent = "Error"; ew.className = "verdict c-bad"; ew.textContent = S.previewErr;
+        ea.textContent = "Press Undo to correct a point, or Try again to start over.";
+      } else if (S.err != null) {
+        var c = errClass(S.err);
+        ev.className = "big num c-" + c; ev.innerHTML = S.err.toFixed(2) + "<small>mm mean error</small>";
+        ew.className = "verdict c-" + c;
+        ew.textContent = c === "good" ? "Good: the lines should match the board closely." : c === "warn" ? "Usable, but not very precise." : "Too inaccurate.";
+        ea.textContent = c === "good" ? "Check that the coloured lines sit on the wires, then save."
+          : c === "warn" ? "Try again and place the points more carefully (use the magnifier) for a better result. You can also save this one."
+          : "Try again: click exactly on the wires (the thin metal lines), not on the coloured segments. Use the magnifier.";
+      }
+      $("bSave").disabled = S.busy || !!S.previewErr;
+      $("bSave").className = !S.busy && !S.previewErr && S.err != null && errClass(S.err) === "bad" ? "" : "primary";
+      $("bAgain").className = !S.busy && !S.previewErr && S.err != null && errClass(S.err) === "bad" ? "primary" : "";
+    }
+
+    // saved
+    if (m === "saved") {
+      var rb = $("bRef"), rm = $("refMsg");
+      rb.disabled = S.refState === "busy";
+      rb.textContent = S.refState === "done" ? "Take empty board picture again" : "Take empty board picture";
+      if (S.refState === "done") { rm.className = "msg good"; rm.textContent = "✓ Empty board picture taken. You are ready to play."; }
+      else if (S.refState === "busy") { rm.className = "msg"; rm.textContent = "Taking the picture… hands away from the board."; }
+      else if (S.refState.indexOf("error:") === 0) { rm.className = "msg bad"; rm.textContent = S.refState.slice(6); }
+      else { rm.className = "msg"; rm.textContent = "Hands away from the board, no darts in it."; }
+      $("bRef").className = S.refState === "done" ? "" : "primary";
+      $("bGo").className = "btn" + (S.refState === "done" ? " primary" : "");
+    }
+
+    // current-calibration toggle info
+    if (m === "live") {
+      var ti = $("tinfo"), tg = $("tgl");
+      tg.disabled = !S.loaded;
+      if (!S.loaded) ti.textContent = "";
+      else if (!S.cur.has) ti.textContent = "No calibration saved yet.";
+      else ti.innerHTML = "Saved calibration: mean error <b class=\"c-" + (S.cur.err != null ? errClass(S.cur.err) : "") + "\" style=\"color:inherit\">" +
+        (S.cur.err != null ? S.cur.err.toFixed(2) + " mm" : "unknown") + "</b>. Draws it on the live picture so you can check that it still fits.";
+    }
+  }
+
+  // ---------- buttons ----------
+  $("bUndo").onclick = undo;
+  $("bRestart").onclick = restart;
+  $("bRefresh").onclick = function () {
+    if (S.points.length && !confirm("Fetch a new picture? The points you placed are cleared.")) return;
+    goLive();
+  };
+  $("bAgain").onclick = goLive;
+  $("bSave").onclick = save;
+  $("bRef").onclick = takeReference;
+  $("bRecal").onclick = goLive;
+  $("tgl").onchange = function () {
+    var on = this.checked, box = this;
+    if (!on) { S.showCur = false; ui(); draw(); return; }
+    loadCalib().then(function (ok) {
+      if (!ok) { box.checked = false; setMsg("Could not read the saved calibration from the program.", "bad"); return; }
+      if (!S.cur.has) { box.checked = false; S.showCur = false; setMsg("There is no saved calibration yet. Click the 9 points to make one.", ""); }
+      else { S.showCur = true; setMsg("", ""); }
+      ui(); draw();
+    });
+  };
+
+  // nudge buttons: press = 1 px, hold = repeat
+  var rep = 0, repT = 0;
+  function stopRep() { clearTimeout(repT); clearInterval(rep); }
+  Array.prototype.forEach.call($("pad").children, function (b) {
+    var dx = +b.getAttribute("data-dx"), dy = +b.getAttribute("data-dy");
+    b.addEventListener("pointerdown", function (e) {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      nudge(dx, dy); stopRep();
+      repT = setTimeout(function () { rep = setInterval(function () { nudge(dx, dy); }, 70); }, 450);
+    });
+    ["pointerup", "pointerleave", "pointercancel"].forEach(function (ev) { b.addEventListener(ev, stopRep); });
+    b.addEventListener("click", function (e) { if (e.detail === 0) nudge(dx, dy); });   // keyboard activation
+    b.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.target.tagName === "INPUT" && e.target.type !== "checkbox") return;
+    var d = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[e.key];
+    if (d && (S.mode === "click" || S.mode === "preview") && S.points.length) { var f = e.shiftKey ? 5 : 1; nudge(d[0] * f, d[1] * f); e.preventDefault(); }
+    else if (e.key === "z" || e.key === "Z") undo();
+    else if (e.key === "r" || e.key === "R") restart();
+  });
+
+  // ---------- start ----------
+  ui();
+  (function boot() {
+    loadCalib().then(function (ok) { if (!ok && !S.loaded) setTimeout(boot, 2000); });
+  })();
+  fetchFrame();
+})();
+</script>
+</body>
+</html>

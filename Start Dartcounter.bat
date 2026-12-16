@@ -1,7 +1,7 @@
 @echo off
 cd /d "%~dp0"
 title Dartcounter
-py dartscorer.py %*
+py -m dartcounter %*
 echo.
-echo Programmet er lukket. Tryk en tast for at lukke vinduet.
+echo The program has closed. Press any key to close this window.
 pause >nul

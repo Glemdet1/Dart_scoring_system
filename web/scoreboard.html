@@ -108,9 +108,9 @@
   /* controls */
   footer { display: flex; gap: 1vmin; padding: 0 2.4vmin 1.6vmin; flex-wrap: wrap; }
   body.tv footer { display: none; }
-  button { font: inherit; font-size: clamp(13px, 2vmin, 22px); color: var(--text); background: var(--panel2); border: 1px solid var(--line);
-    border-radius: .7em; padding: .6em 1.1em; cursor: pointer; }
-  button:hover { border-color: var(--accent); }
+  button, a.btn { font: inherit; font-size: clamp(13px, 2vmin, 22px); color: var(--text); background: var(--panel2); border: 1px solid var(--line);
+    border-radius: .7em; padding: .6em 1.1em; cursor: pointer; text-decoration: none; display: inline-block; }
+  button:hover, a.btn:hover { border-color: var(--accent); }
   button.primary { background: var(--accent); color: #04121c; border-color: var(--accent); font-weight: 700; }
   button.danger:hover { border-color: var(--bad); }
   footer .sp { flex: 1; }
@@ -183,6 +183,7 @@
   <input id="note" maxlength="200" placeholder="Note: what went wrong? (optional)">
   <button id="bSnap" title="Save a debug picture + your note">📷 Debug picture</button>
   <button id="bSound" title="Sound in this browser: 'Game on' and 'Game shot'">🔇 Sound: off</button>
+  <a class="btn" id="bCal" href="/calibrate" title="Calibrate the camera view of the board (click 9 points)">&#128208; Calibrate</a>
   <button id="bRef" title="Take a new picture of the empty board">Empty board = reference</button>
   <button id="bNew" class="primary">New game</button>
 </footer>
@@ -309,11 +310,11 @@
       s.players.forEach(function (p, i) {
         var tag = "";
         if (s.finished && s.winner === i) tag = '<span class="tag">WINNER</span>';
-        else if (p.active && s.bust) tag = '<span class="tag bust">BUST</span>';
+        else if (p.active && s.bust) tag = '<span class="tag bust">NO SCORE</span>';
         else if (p.active) tag = '<span class="tag">THROWING</span>';
         var chips = "";
         if (p.last) {
-          if (p.last.bust) chips = '<span class="chip bust">BUST</span>';
+          if (p.last.bust) chips = '<span class="chip bust">NO SCORE</span>';
           p.last.darts.forEach(function (d) { chips += '<span class="chip">' + esc(d) + "</span>"; });
         }
         L += '<div class="card' + (p.active ? " active" : "") + '" style="--c:' + COLORS[i] + '">' + tag +
@@ -364,7 +365,7 @@
     if (s.finished) {
       T += '<div class="sum"><span>Winner</span><b>' + esc(s.players[s.winner].name) + "</b></div>";
     } else if (s.bust) {
-      T += '<div class="sum"><span class="warn">BUST – score unchanged</span><b>' + s.turn_total + "</b></div>";
+      T += '<div class="sum"><span class="warn">NO SCORE – score unchanged</span><b>' + s.turn_total + "</b></div>";
     } else {
       var txt = cricket ? "Points this turn" : "Total this turn";
       var val = cricket ? s.players[cur].score - s.players[cur].committed : s.turn_total;

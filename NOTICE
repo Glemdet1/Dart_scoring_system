@@ -1,0 +1,3 @@
+models/dart_yolox.onnx is a YOLOX-tiny model (https://github.com/Megvii-BaseDetection/YOLOX, Apache License 2.0),
+fine-tuned on pictures of the dartboard used in this project. helpers/extra_detector_onnx.py follows the YOLOX
+decoding method. Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
