@@ -10,6 +10,10 @@ Python/OpenCV program that counts darts automatically from a USB camera, with a 
    (click 9 points on the board, save, then take a picture of the empty board).
 4. Choose players and game on the scoreboard page and throw.
 
+## Raspberry Pi behind the TV
+To play without a PC: plug the camera into a Raspberry Pi connected to the TV. The scoreboard then starts full screen
+by itself. See [`pi/README.md`](pi/README.md) for the shopping list and setup.
+
 ## Features
 - 1-4 players, 501 / 301 / 701 and Cricket, double or straight out, checkout suggestions
 - Manual correction of any dart in the browser (also saves a debug picture and a log line automatically)
@@ -27,6 +31,7 @@ Python/OpenCV program that counts darts automatically from a USB camera, with a 
 | `dartcounter/server.py` | web server: scoreboard, calibration API |
 | `web/` | `scoreboard.html` and `calibrate.html` |
 | `helpers/`, `models/` | optional helper detector (see below) |
+| `pi/` | Raspberry Pi setup: installer, auto start, full-screen scoreboard on the TV |
 | `tests/` | small tests and benchmarks |
 | `tools/` | scripts for building a training set from the debug pictures |
 
