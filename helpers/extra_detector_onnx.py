@@ -3,7 +3,7 @@
 Needs:  py -m pip install onnxruntime
 and `dart_yolox.onnx` next to this file. YOLOX: https://github.com/Megvii-BaseDetection/YOLOX (Apache-2.0).
 The model finds darts in the board area (also darts hanging at the top edge and darts that sit close together);
-dartscorer.py then finds the tips with its classic method.
+the program then finds the tips with its classic method.
 """
 import os
 
