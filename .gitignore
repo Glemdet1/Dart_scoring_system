@@ -12,3 +12,8 @@ helpers/extra_detector_yolo.py
 # Raspberry Pi: your own settings and the Python environment
 pi/settings.conf
 .venv/
+# the Windows app and what it makes
+build/
+Dartcounter program/
+webview/
+dartcounter.log

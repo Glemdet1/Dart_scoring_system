@@ -7,8 +7,7 @@ import numpy as np
 from .config import WIN
 from .calibration import load_calibration_file
 from .camera import Source
-from .config import CALIB_FILE, DEBUG_DIR, EMPTY_FILE
-from .debug import DebugSaver
+from .config import CALIB_FILE, EMPTY_FILE
 from .detector import load_helper
 from .game import Game
 from .hud import draw_hud
@@ -16,7 +15,10 @@ from .scorer import Scorer
 from .server import CalibApi, ScoreServer, handle_action, local_ip
 
 
-def main():
+def main(argv=None, stop=None, on_ready=None):
+    """Runs until the window is closed or `stop` (a threading.Event) is set. Returns 0, 1 (no camera),
+    2 (camera gives no picture) or 3 (no web server). The desktop app (desktop.py) passes `stop` and
+    `on_ready(port)`, called once the scoreboard can be opened; it keeps waiting for a lost camera."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--source", default="0")
     ap.add_argument("--max-width", type=int, default=1280)
@@ -24,6 +26,7 @@ def main():
     ap.add_argument("--game", default="501", help="501, 301, ... or cricket (can be changed on the scoreboard page)")
     ap.add_argument("--port", type=int, default=8000, help="port of the web scoreboard")
     ap.add_argument("--no-pc-sound", action="store_true", help=argparse.SUPPRESS)   # old option, does nothing
+    ap.add_argument("--no-debug", action="store_true", help=argparse.SUPPRESS)      # old option, does nothing
     ap.add_argument("--no-server", action="store_true", help="do not start the web scoreboard")
     ap.add_argument("--players", type=int, default=1, help="number of players (1v1 = 2)")
     ap.add_argument("--names", default="", help="names separated by commas, e.g. Alice,Bob")
@@ -35,13 +38,11 @@ def main():
                     help="use the picture at this many seconds as the empty board (test videos)")
     ap.add_argument("--loop", action="store_true",
                     help="start the video file again when it ends (testing; keeps the server running)")
-    ap.add_argument("--no-debug", action="store_true",
-                    help="do not save pictures of every counted dart to the debug folder")
     ap.add_argument("--helper", default="auto",
                     help="python file with an optional helper detector (see README). Default: the first of "
                          "extra_detector_yolo.py / extra_detector_onnx.py in the helpers folder that "
                          "exists and works; 'off' to switch it off")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
     H, size, calib_err = None, None, None
     if os.path.exists(CALIB_FILE):
@@ -57,11 +58,13 @@ def main():
     src = Source(args.source, args.max_width, cap_size, loop=args.loop)
     if not src.opened():
         print("Could not open the video source.")
+        src.release()
         return 1
     first = src.read()
     if first is None:
         print("No frames from the source.")
-        return 1
+        src.release()
+        return 2
     if not src.is_file:
         print(f"Camera: {int(src.cap.get(cv2.CAP_PROP_FRAME_WIDTH))}x"
               f"{int(src.cap.get(cv2.CAP_PROP_FRAME_HEIGHT))}")
@@ -80,8 +83,8 @@ def main():
     lock = threading.RLock()
     actions = []
     scorer_ref = {}
-    debug = DebugSaver(None if args.no_debug else DEBUG_DIR)
-    scorer = Scorer(H, first.shape, game, log=debug.log, snap=debug.snap)
+    log = print
+    scorer = Scorer(H, first.shape, game, log=log)
     calib = CalibApi(scorer, lock, args.source, calib_err)
     calib.set_frame(first)
     here = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "helpers")
@@ -93,31 +96,38 @@ def main():
             continue
         try:
             scorer.helper = load_helper(path)
-            debug.log(f"Helper detector on ({os.path.basename(path)})")
+            log(f"Helper detector on ({os.path.basename(path)})")
             break
         except Exception as e:
-            debug.log(f"Helper {os.path.basename(path)} not used ({e})")
-    status = {"still": False, "fps": 0.0}
+            log(f"Helper {os.path.basename(path)} not used ({e})")
+    status = {"still": False, "fps": 0.0, "camera": True}
+    phone_url = None
 
     def get_state():
         with lock:
             d = game.to_dict(scorer.positions())
             d["status"] = {"ready": scorer.calibrated and scorer.det.ref is not None, "still": status["still"],
                            "fps": round(status["fps"], 1), "clear": scorer.wait_clear,
-                           "calibrated": scorer.calibrated}
+                           "calibrated": scorer.calibrated, "camera": status["camera"]}
             d["calibrated"] = scorer.calibrated
+            d["url"] = phone_url
             return d
 
     server, url = None, None
     if not args.no_server:
         try:
             server = ScoreServer(get_state, lambda a: actions.append(a), args.port, calib)
-            url = f"http://{local_ip()}:{args.port}"
+            ip = local_ip()
+            url = f"http://{ip}:{args.port}"
+            phone_url = None if ip.startswith("127.") else url     # shown on the scoreboard page
             print(f"Scoreboard: open {url} on the TV or a phone (on this pc: http://localhost:{args.port})")
             if H is None:
                 print("NOT CALIBRATED: open the scoreboard page and calibrate there; scoring is off until then.")
         except OSError as e:
             print(f"Could not start the scoreboard server ({e}). Is the port already in use? Try --port 8001")
+            if on_ready:
+                src.release()
+                return 3
     show_overlay = False
     if not args.no_gui:
         cv2.namedWindow(WIN, cv2.WINDOW_AUTOSIZE)
@@ -142,20 +152,22 @@ def main():
     elif src.is_file:
         src.cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
 
+    if on_ready:
+        on_ready(args.port)
     t0, fps, last = time.time(), 0.0, time.time()
-    bad_reads = 0
-    while True:
+    last_frame = time.time()
+    while not (stop and stop.is_set()):
         frame = src.read()
         if frame is None:
             if src.is_file:
                 break
-            bad_reads += 1               # a camera may drop a few frames: wait up to ~10 s
-            if bad_reads > 200:
-                debug.log("Camera gives no picture - stopping")
+            status["camera"] = False     # (camera.py keeps trying to open it again)
+            if not on_ready and time.time() - last_frame > 60:
+                log("Camera gives no picture - stopping")
                 break
             time.sleep(0.05)
             continue
-        bad_reads = 0
+        last_frame, status["camera"] = time.time(), True
         calib.set_frame(frame)
         idx += 1
         now = time.time()
@@ -166,10 +178,10 @@ def main():
             with lock:
                 still = scorer.process(frame, t, src.last_full)
                 while actions:
-                    handle_action(actions.pop(0), scorer, game, frame, t, debug)
+                    handle_action(actions.pop(0), scorer, game, frame, t, log)
         except Exception:
             import traceback
-            debug.log("ERROR in frame processing (continuing):\n" + traceback.format_exc())
+            log("ERROR in frame processing (continuing):\n" + traceback.format_exc())
             still = False
         status["still"], status["fps"] = still, fps
         if args.no_gui:
@@ -186,7 +198,6 @@ def main():
         elif key == ord("b") and scorer.calibrated:
             scorer.set_empty(frame, t, scorer.last_full)
             cv2.imwrite(EMPTY_FILE, frame)
-            debug.save_empty(frame)
             print("Empty board saved.")
         elif key == ord("n"):
             with lock:
@@ -194,8 +205,6 @@ def main():
         elif key == ord("m"):
             with lock:
                 scorer.add_miss()
-        elif key == ord("s"):
-            debug.snap("manual", frame, t, scorer.last_full)
         elif key == ord("u"):
             with lock:
                 scorer.undo()

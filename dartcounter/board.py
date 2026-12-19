@@ -19,22 +19,113 @@ def board_point(angle_deg, r):
     return (r * math.sin(t), -r * math.cos(t))
 
 
-def score_from_board(x, y):
-    """Return (label, points) for a point in board coordinates (mm)."""
+def score_from_board(x, y, rings=None):
+    """Return (label, points) for a point in board coordinates (mm).
+    `rings`: (treble in, treble out, double in, double out) in mm where this point's segment really has its
+    wires (measured in the picture, see RingMap); without it the standard sizes are used."""
     r = math.hypot(x, y)
     if r <= R_BULL_IN:
         return "Bull 50", 50
     if r <= R_BULL_OUT:
         return "25", 25
-    if r > R_DOUBLE_OUT:
+    t_in, t_out, d_in, d_out = rings if rings is not None else (R_TRIPLE_IN, R_TRIPLE_OUT, R_DOUBLE_IN, R_DOUBLE_OUT)
+    if r > d_out:
         return "Miss", 0
     ang = math.degrees(math.atan2(x, -y)) % 360
     n = NUMBERS[int(((ang + 9) % 360) // 18)]
-    if R_TRIPLE_IN < r <= R_TRIPLE_OUT:
+    if t_in < r <= t_out:
         return f"T{n}", 3 * n
-    if R_DOUBLE_IN < r:
+    if d_in < r:
         return f"D{n}", 2 * n
     return f"{n}", n
+
+
+class RingMap:
+    """Where the treble and double rings really are, measured all around the board in the picture of the
+    empty board. The calibration (9 clicked points) can be 1-2 mm off in places, and the rings are only
+    8 mm wide; so instead of trusting the standard sizes, the red/green rings themselves are found along
+    720 lines from the bull outwards (their colour edges, to a tenth of a mm), and a dart is scored against
+    those. Each edge is the inside of a wire: the wire's middle lies `wire` mm further out of the ring."""
+
+    STEP = 0.5            # degrees between measuring lines
+    WIRE = 0.5            # mm from the colour edge to the middle of the wire
+
+    def __init__(self, H, picture, src_w):
+        self.ok = False
+        self.edges = None
+        try:
+            self._measure(H, picture, src_w)
+        except Exception:
+            self.ok = False
+
+    def _measure(self, H, picture, src_w):
+        sc = picture.shape[1] / float(src_w)
+        sat = cv2.GaussianBlur(cv2.cvtColor(picture, cv2.COLOR_BGR2HSV)[:, :, 1], (3, 3), 0).astype(np.float32)
+        rs = np.arange(85.0, 185.0, 0.1, dtype=np.float32)
+        th = np.radians(np.arange(0, 360, self.STEP, dtype=np.float32) + self.STEP / 2)
+        bx = np.sin(th)[:, None] * rs[None, :]
+        by = -np.cos(th)[:, None] * rs[None, :]
+        pts = cv2.perspectiveTransform(np.stack([bx, by], -1).reshape(-1, 1, 2), np.linalg.inv(H)).reshape(len(th), len(rs), 2) * sc
+        prof = cv2.remap(sat, pts[..., 0].astype(np.float32), pts[..., 1].astype(np.float32), cv2.INTER_LINEAR,
+                         borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+        edges = np.full((len(th), 4), np.nan, np.float32)
+        for j, c in enumerate((103.0, 166.0)):
+            band = (rs > c - 2) & (rs < c + 2)
+            flank = ((rs > c - 9) & (rs < c - 6)) | ((rs > c + 6) & (rs < c + 9))
+            hi, lo = np.median(prof[:, band], 1), np.median(prof[:, flank], 1)
+            thr = (hi + lo) / 2
+            ic = int(np.searchsorted(rs, c))
+            for side in (0, 1):    # 0: inner edge (walk inwards), 1: outer edge (walk outwards)
+                idx = np.arange(ic, ic - 75, -1) if side == 0 else np.arange(ic, ic + 75)
+                seg = prof[:, idx]
+                below = seg < thr[:, None]
+                first = np.argmax(below, 1)
+                okk = below.any(1) & (first > 0) & (hi - lo >= 25)
+                k = np.clip(first, 1, len(idx) - 1)
+                a = seg[np.arange(len(th)), k - 1]; b = seg[np.arange(len(th)), k]
+                frac = np.clip((a - thr) / np.maximum(a - b, 1e-3), 0, 1)
+                pos = rs[idx[k - 1]] + (-1 if side == 0 else 1) * 0.1 * frac
+                edges[okk, 2 * j + side] = pos[okk]
+            w = edges[:, 2 * j + 1] - edges[:, 2 * j]
+            bad = ~((w > 6.5) & (w < 11.0))
+            edges[bad, 2 * j:2 * j + 2] = np.nan
+        if (np.isfinite(edges).mean(0) < 0.3).any():
+            return        # (too little of a ring was found: keep the standard sizes)
+        # smooth around the board (circular median over +-4 degrees), fill gaps from the neighbours
+        n = len(th); win = int(4 / self.STEP)
+        out = np.empty_like(edges)
+        for c in range(4):
+            v = edges[:, c]
+            ext = np.concatenate([v[-win:], v, v[:win]])
+            for i in range(n):
+                s = ext[i:i + 2 * win + 1]
+                s = s[np.isfinite(s)]
+                out[i, c] = np.median(s) if len(s) else np.nan
+            if not np.isfinite(out[:, c]).all():
+                good = np.where(np.isfinite(out[:, c]))[0]
+                out[:, c] = np.interp(np.arange(n), good, out[good, c], period=n)
+        self.edges = out
+        self.ok = True
+
+    def to_standard(self, x, y):
+        """The same board point, moved radially so that it lies in the same ring of a standard board as it does
+        on the measured rings (so the scoreboard drawing always shows the dot in the ring that was scored)."""
+        e = self.rings_at(x, y)
+        r = math.hypot(x, y)
+        if e is None or r < 1e-6:
+            return x, y
+        k = float(np.interp(r, [0, R_BULL_OUT, e[0], e[1], e[2], e[3], e[3] + 100],
+                            [0, R_BULL_OUT, R_TRIPLE_IN, R_TRIPLE_OUT, R_DOUBLE_IN, R_DOUBLE_OUT, R_DOUBLE_OUT + 100])) / r
+        return x * k, y * k
+
+    def rings_at(self, x, y):
+        """(treble in, treble out, double in, double out) in mm at board point (x, y): the wires' middles."""
+        if not self.ok:
+            return None
+        ang = math.degrees(math.atan2(x, -y)) % 360
+        e = self.edges[int(ang / self.STEP) % len(self.edges)]
+        w = self.WIRE
+        return (float(e[0]) - w, float(e[1]) + w, float(e[2]) - w, float(e[3]) + w)
 
 
 # ---- calibration targets ---------------------------------------------------

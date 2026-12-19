@@ -100,8 +100,10 @@ class Game:
 
     def configure(self, mode, double_out, names):
         mode = str(mode).lower()
-        self.cricket = mode == "cricket"
-        self.start = 0 if self.cricket else int(mode)
+        start = 0 if mode == "cricket" else int(mode)     # (checked before anything is changed)
+        if mode != "cricket" and start < 2:
+            raise ValueError(f"unknown game: {mode}")
+        self.cricket, self.start = mode == "cricket", start
         self.double_out = bool(double_out)
         self.names = [str(n).strip()[:14] or f"Player {i + 1}" for i, n in enumerate(list(names)[:4])] or ["Player 1"]
         self.reset()
@@ -267,7 +269,10 @@ class Game:
             return None
         if self.cricket:
             return round(sum(e.get("gained", 0) for e in h) / len(h), 2)   # marks per round
-        return round(sum(e["total"] for e in h) / len(h), 1)               # 3-dart average
+        darts = 3 * len(h)       # 3-dart average; only the winning turn can really be shorter than 3 darts
+        if self.finished and self.winner == i:
+            darts -= 3 - len(h[-1]["darts"])
+        return round(3 * sum(e["total"] for e in h) / darts, 1)
 
     def to_dict(self, positions=None):
         n = len(self.names)

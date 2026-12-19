@@ -4,7 +4,6 @@ import numpy as np
 
 CALIB_FILE = "calibration.json"   # your camera/board setup (made on the /calibrate page)
 EMPTY_FILE = "empty_board.png"
-DEBUG_DIR = "debug"
 WIN = "Dart scorer"
 R_SEARCH = 340          # mm from the bull: also looks at the black ring around the board
 SAME_DART = 14          # pixels: a tip this close to a counted dart is that dart

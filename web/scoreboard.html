@@ -114,11 +114,6 @@
   button.primary { background: var(--accent); color: #04121c; border-color: var(--accent); font-weight: 700; }
   button.danger:hover { border-color: var(--bad); }
   footer .sp { flex: 1; }
-  footer input { font: inherit; font-size: clamp(13px, 2vmin, 22px); color: var(--text); background: var(--panel2); border: 1px solid var(--line);
-    border-radius: .7em; padding: .6em .9em; min-width: 16em; }
-  #toast { position: fixed; left: 50%; bottom: 9vmin; transform: translateX(-50%); background: var(--good); color: #04121c; font-weight: 700;
-    padding: .5em 1.4em; border-radius: 99px; z-index: 30; display: none; }
-  #toast.show { display: block; }
 
   /* overlays */
   .overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(5, 8, 12, .78); z-index: 10; }
@@ -156,13 +151,13 @@
 </head>
 <body>
 <div id="conn">Lost connection to the program</div>
-<div id="toast">Debug picture saved</div>
 <div id="flash"><span></span></div>
 
 <header>
   <span class="mode" id="mode">Dart</span>
   <span id="rule"></span>
   <span class="sp"></span>
+  <span id="phone"></span>
   <span id="status"><span class="dot"></span><span id="stxt">...</span></span>
 </header>
 
@@ -180,10 +175,9 @@
   <button id="bMiss">Miss (+0)</button>
   <button id="bNext">Next turn ›</button>
   <span class="sp"></span>
-  <input id="note" maxlength="200" placeholder="Note: what went wrong? (optional)">
-  <button id="bSnap" title="Save a debug picture + your note">📷 Debug picture</button>
   <a class="btn" id="bCal" href="/calibrate" title="Calibrate the camera view of the board (click 9 points)">&#128208; Calibrate</a>
   <button id="bRef" title="Take a new picture of the empty board">Empty board = reference</button>
+  <button id="bFull" title="Full screen on / off (F)">⛶ Full screen</button>
   <button id="bNew" class="primary">New game</button>
 </footer>
 
@@ -290,16 +284,17 @@
 
   function updateStatus(st) {
     st = st || {};
-    var dot = !st.ready ? "" : (st.still ? "ok" : "wait");
+    var dot = !st.ready || st.camera === false ? "" : (st.still ? "ok" : "wait");
     $("status").innerHTML = '<span class="dot ' + dot + '"></span>' +
-      (!st.ready ? "Reference picture missing (empty board)" : st.clear ? "Remove the darts from the board to start" : (st.still ? "Ready" : "Waiting…") + (st.fps ? " · " + st.fps + " fps" : ""));
+      (st.camera === false ? "No camera picture – check the cable" : st.calibrated === false ? "Not calibrated – press Calibrate" : !st.ready ? "Reference picture missing (empty board)" : st.clear ? "Remove the darts from the board to start" : (st.still ? "Ready" : "Waiting…") + (st.fps ? " · " + st.fps + " fps" : ""));
   }
 
   // ---------- render ----------
   function render(s) {
     var n = s.players.length, cur = s.cur, cricket = s.mode === "cricket";
     $("mode").textContent = cricket ? "Cricket" : s.mode;
-    if (!s.started && !tv && !dismissed && !autoShown) { autoShown = true; setup.count = s.players.length; openSetup(); }
+    $("phone").textContent = s.url && !tv ? "Phone / TV: " + s.url.replace("http://", "") : "";
+    if (!s.started && !tv && !dismissed && !autoShown) { autoShown = true; if (s.players.length > 1) setup.count = s.players.length; openSetup(); }
     $("rule").textContent = !s.started ? "Game not started – open the page on a PC/phone and press New game" : cricket ? "15–20 and Bull · close with 3 marks" : (s.double_out ? "Double out" : "Straight out");
 
 
@@ -464,16 +459,11 @@
   $("bUndo").onclick = function () { act({type: "undo"}); };
   $("bMiss").onclick = function () { act({type: "miss"}); };
   $("bNext").onclick = function () { act({type: "next"}); };
-  $("bSnap").onclick = function () {
-    act({type: "snap", note: $("note").value});
-    $("note").value = "";
-    var t = $("toast"); t.classList.add("show"); setTimeout(function () { t.classList.remove("show"); }, 1800);
-  };
   $("bRef").onclick = function () { if (confirm("Is the board completely empty (no darts)?")) act({type: "reference"}); };
 
   // ---------- setup dialog ----------
   var setup = {mode: "501", out: 1, count: 2, names: ["", "", "", ""]};
-  try { var sv = JSON.parse(localStorage.getItem("dartSetup") || "null"); if (sv) { setup.names = sv.names || setup.names; setup.count = sv.count || 2; } } catch (e) {}
+  try { var sv = JSON.parse(localStorage.getItem("dartSetup") || "null"); if (sv) { setup.names = sv.names || setup.names; setup.count = sv.count || 2; setup.mode = sv.mode || "501"; setup.out = sv.out == null ? 1 : sv.out; } } catch (e) {}
   function seg(id, key, cb) {
     var el = $(id);
     el.onclick = function (e) {
@@ -492,7 +482,10 @@
   seg("modeSeg", "mode", function () { $("doBox").style.display = setup.mode === "cricket" ? "none" : ""; });
   seg("doSeg", "out"); seg("cntSeg", "count", drawNames);
   function syncSeg() {
-    Array.prototype.forEach.call($("cntSeg").children, function (c) { c.classList.toggle("on", c.getAttribute("data-v") === String(setup.count)); });
+    [["cntSeg", "count"], ["modeSeg", "mode"], ["doSeg", "out"]].forEach(function (p) {
+      Array.prototype.forEach.call($(p[0]).children, function (c) { c.classList.toggle("on", c.getAttribute("data-v") === String(setup[p[1]])); });
+    });
+    $("doBox").style.display = setup.mode === "cricket" ? "none" : "";
   }
   function openSetup() { syncSeg(); drawNames(); $("setup").classList.add("show"); }
   $("bNew").onclick = openSetup;
@@ -500,14 +493,19 @@
   $("sGo").onclick = function () {
     var names = [];
     for (var i = 0; i < +setup.count; i++) names.push((setup.names[i] || "").trim() || "Player " + (i + 1));
-    try { localStorage.setItem("dartSetup", JSON.stringify({names: setup.names, count: +setup.count})); } catch (e) {}
+    try { localStorage.setItem("dartSetup", JSON.stringify({names: setup.names, count: +setup.count, mode: setup.mode, out: +setup.out})); } catch (e) {}
     act({type: "new", mode: setup.mode, double_out: String(setup.out) === "1", names: names});
     $("setup").classList.remove("show");
   };
+  function toggleFull() {
+    if (window.pywebview && window.pywebview.api) window.pywebview.api.toggle_fullscreen();    // the Windows app
+    else if (document.fullscreenElement) document.exitFullscreen();
+    else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+  }
+  $("bFull").onclick = toggleFull;
   document.addEventListener("keydown", function (e) {
-    if (e.target.tagName === "INPUT") return;
-    if (e.key === "f" || e.key === "F") { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); }
-    if (e.key === "s") $("bSnap").onclick();
+    if (e.target.tagName === "INPUT" || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.key === "f" || e.key === "F") toggleFull();
     if (e.key === "u") act({type: "undo"});
     if (e.key === "m") act({type: "miss"});
     if (e.key === "n") act({type: "next"});

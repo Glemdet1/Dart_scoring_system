@@ -7,7 +7,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(dirname "$HERE")"
 cd "$ROOT"
 
-CAMERA=auto CAPTURE_SIZE=1920x1080 HELPER=auto DEBUG=no PORT=8000
+CAMERA=auto CAPTURE_SIZE=1920x1080 HELPER=auto PORT=8000
 # shellcheck source=/dev/null
 [ -f "$HERE/settings.conf" ] && . "$HERE/settings.conf"
 
@@ -31,6 +31,5 @@ fi
 echo "Using camera /dev/video$CAMERA"
 
 ARGS=(--no-gui --source "$CAMERA" --capture-size "$CAPTURE_SIZE" --port "$PORT" --helper "$HELPER")
-[ "$DEBUG" = "yes" ] || ARGS+=(--no-debug)
 
 exec "$ROOT/.venv/bin/python" -u -m dartcounter "${ARGS[@]}"

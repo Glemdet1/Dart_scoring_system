@@ -50,6 +50,9 @@
   .wrap { position: relative; background: #000; border: 2px solid var(--line); border-radius: var(--rad); overflow: hidden; }
   canvas#cv { display: block; width: 100%; height: auto; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   canvas#cv.act { cursor: crosshair; touch-action: none; }
+  canvas#cv { transform-origin: 0 0; }
+  .zoombtn { position: absolute; right: 8px; top: 8px; z-index: 2; min-height: 36px; padding: .35em .9em;
+    background: rgba(10,14,20,.85); font-size: .9em; }
   .ph { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center;
     padding: 2em; color: var(--dim); font-size: 1.2em; }
   .ph.bad { color: var(--bad); }
@@ -127,6 +130,7 @@
     </div>
     <div class="wrap" id="wrap">
       <canvas id="cv" width="1280" height="720"></canvas>
+      <button class="zoombtn" id="bZoom" hidden>Reset zoom</button>
       <div class="ph" id="ph">Waiting for the camera picture…</div>
     </div>
     <div class="msg" id="msg"></div>
@@ -320,6 +324,14 @@
     else if (S.mode === "live" && S.showCur && S.cur.has) ov = S.cur.overlay;
     if (ov) drawOverlay(ctx, ov, sc, K());
     if (S.mode === "click" || S.mode === "preview") drawPoints(ctx, sc);
+    if (drag) {                // the cross being placed (a finger hides the spot itself)
+      var x = drag.x, y = drag.y, g = 5 * sc, l = 22 * sc;
+      ctx.beginPath();
+      ctx.moveTo(x - l, y); ctx.lineTo(x - g, y); ctx.moveTo(x + g, y); ctx.lineTo(x + l, y);
+      ctx.moveTo(x, y - l); ctx.lineTo(x, y - g); ctx.moveTo(x, y + g); ctx.lineTo(x, y + l);
+      ctx.strokeStyle = "rgba(0,0,0,.7)"; ctx.lineWidth = 4 * sc; ctx.stroke();
+      ctx.strokeStyle = "#ffe600"; ctx.lineWidth = 1.6 * sc; ctx.stroke();
+    }
   }
   window.addEventListener("resize", function () { sizeLoupe(); draw(); });
 
@@ -359,14 +371,21 @@
     lc.style.left = clamp(left, 6, Math.max(6, vw - LS - 6)) + "px";
     lc.style.top = clamp(top, 6, Math.max(6, vh - LS - 6)) + "px";
   }
-  function showLoupe(e) {       // follows the pointer / finger
+  var loupeSide = 1;            // finger: the loupe sits in a top corner away from the finger (1 = right, -1 = left)
+  function showLoupeAt(bx, by, x, y, touch) {
     if (!S.bmp) return;
-    var b = toBmp(e.clientX, e.clientY);
-    renderLoupe(b[0], b[1]);
-    var x = e.clientX, y = e.clientY, vw = window.innerWidth, left, top;
-    if (e.pointerType !== "mouse") {           // finger: loupe above it, so the finger does not hide it
-      left = x - LS / 2; top = y - LS - 56;
-      if (top < 6) { left = x < vw / 2 ? x + 44 : x - 44 - LS; top = y - LS / 2; }   // near the top: beside the finger
+    renderLoupe(bx, by);
+    var vw = window.innerWidth, vh = window.innerHeight, left, top;
+    var wr = $("wrap").getBoundingClientRect();
+    if (touch && vh - wr.bottom >= LS + 16) { left = (vw - LS) / 2; top = wr.bottom + 8; }      // phone: below the picture
+    else if (touch && wr.top >= LS + 16) { left = (vw - LS) / 2; top = wr.top - LS - 8; }       // or above it
+    else if (touch) {
+      // switch corners only when the finger is well past the middle, so the loupe does not jump back and forth
+      if (loupeSide === 1 && x > vw * 0.62) loupeSide = -1;
+      else if (loupeSide === -1 && x < vw * 0.38) loupeSide = 1;
+      left = loupeSide === 1 ? vw - LS - 8 : 8;
+      top = clamp(cv.getBoundingClientRect().top + 8, 8, Math.max(8, vh - LS - 8));
+      if (x > left - 30 && x < left + LS + 30 && y > top - 30 && y < top + LS + 60) top = clamp(y + 70, 8, Math.max(8, vh - LS - 8));
     } else {
       left = x + 30; if (left + LS > vw - 6) left = x - 30 - LS;
       top = y - LS - 30; if (top < 6) top = y + 30;
@@ -377,7 +396,7 @@
   var nudgeTimer = 0;
   function showLoupeOnLast() {  // after a nudge: show the result magnified at the top of the picture
     if (!S.bmp || !S.points.length) return;
-    var p = S.points[S.points.length - 1], r = cv.getBoundingClientRect();
+    var p = S.points[S.points.length - 1], r = $("wrap").getBoundingClientRect();
     renderLoupe(p[0], p[1]);
     var onTop = r.top > LS + 20 ? r.top - LS - 8 : r.top + 8;
     placeLoupe(r.left + (r.width - LS) / 2, onTop);
@@ -393,31 +412,122 @@
   function r1(v) { return Math.round(v * 10) / 10; }
 
   // ---------- pointer (mouse AND touch) ----------
-  var down = false, lastE = null;
+  // Mouse: the cross is where the pointer is. Finger: the cross starts where the finger lands and then follows the
+  // finger's MOVEMENT, slowed down when the finger moves slowly (a fast swipe still moves it fast). On a phone one
+  // screen pixel is several picture pixels, so this is what makes it possible to put a point exactly on a wire.
+  var drag = null, raf = 0, jobs = {};
+  function frame(fn, key) {     // draw at most once per screen refresh (per kind of job: zoom, cross, magnifier)
+    jobs[key || "drag"] = fn;
+    if (!raf) raf = requestAnimationFrame(function () {
+      raf = 0; var j = jobs; jobs = {};
+      Object.keys(j).forEach(function (k) { j[k](); });
+    });
+  }
+  function renderDrag() {
+    if (!drag) return;
+    draw(); showLoupeAt(drag.x, drag.y, drag.cx, drag.cy, drag.touch);
+  }
+  function follow(e) {
+    if (!drag.touch) { var b = toBmp(e.clientX, e.clientY); drag.x = b[0]; drag.y = b[1]; }
+    else {
+      var r = cv.getBoundingClientRect(), k = cv.width / Math.max(1, r.width);    // picture px per screen px
+      var dx = e.clientX - drag.cx, dy = e.clientY - drag.cy, dt = Math.max(4, e.timeStamp - drag.t);
+      var gain = k * (0.22 + 0.78 * Math.min(1, Math.hypot(dx, dy) / dt / 1.2));   // (1.2 screen px per ms = fast)
+      drag.x = clamp(drag.x + dx * gain, 0, cv.width - 1);
+      drag.y = clamp(drag.y + dy * gain, 0, cv.height - 1);
+    }
+    drag.cx = e.clientX; drag.cy = e.clientY; drag.t = e.timeStamp;
+  }
+  // ---------- zooming the picture: two fingers (pinch, and move them to pan) or the mouse wheel ----------
+  var Z = {s: 1, x: 0, y: 0}, touches = {}, pinch = null, waitAllUp = false;
+  function zoomable() { return !!S.bmp && (S.mode === "live" || S.mode === "click" || S.mode === "preview"); }
+  function origin() { var w = $("wrap"), r = w.getBoundingClientRect(); return [r.left + w.clientLeft, r.top + w.clientTop]; }
+  function applyZoom() {
+    var w = cv.offsetWidth, h = cv.offsetHeight;      // (layout size, without the zoom)
+    Z.s = clamp(Z.s, 1, 8);
+    Z.x = clamp(Z.x, w - w * Z.s, 0); Z.y = clamp(Z.y, h - h * Z.s, 0);
+    cv.style.transform = Z.s === 1 ? "" : "translate(" + Z.x + "px," + Z.y + "px) scale(" + Z.s + ")";
+    $("bZoom").hidden = Z.s === 1;
+    draw();
+  }
+  function fingers() { return Object.keys(touches).map(function (k) { return touches[k]; }); }
+  function startPinch() {
+    var f = fingers(), o = origin(), cx = (f[0].x + f[1].x) / 2, cy = (f[0].y + f[1].y) / 2;
+    pinch = {d: Math.max(10, Math.hypot(f[0].x - f[1].x, f[0].y - f[1].y)), s: Z.s,
+             px: (cx - o[0] - Z.x) / Z.s, py: (cy - o[1] - Z.y) / Z.s};    // the picture point under the fingers
+  }
+  function movePinch() {
+    var f = fingers(), o = origin(), cx = (f[0].x + f[1].x) / 2, cy = (f[0].y + f[1].y) / 2;
+    Z.s = clamp(pinch.s * Math.hypot(f[0].x - f[1].x, f[0].y - f[1].y) / pinch.d, 1, 8);
+    Z.x = cx - o[0] - pinch.px * Z.s; Z.y = cy - o[1] - pinch.py * Z.s;     // it stays under the fingers
+    frame(applyZoom, "zoom");
+  }
+  cv.addEventListener("wheel", function (e) {
+    if (!zoomable()) return;
+    e.preventDefault();
+    var o = origin(), px = (e.clientX - o[0] - Z.x) / Z.s, py = (e.clientY - o[1] - Z.y) / Z.s;
+    Z.s = clamp(Z.s * Math.pow(1.0015, -e.deltaY), 1, 8);
+    Z.x = e.clientX - o[0] - px * Z.s; Z.y = e.clientY - o[1] - py * Z.s;
+    frame(applyZoom, "zoom");
+  }, {passive: false});
+  $("bZoom").onclick = function () { Z = {s: 1, x: 0, y: 0}; applyZoom(); };
+  window.addEventListener("resize", applyZoom);
+
   cv.addEventListener("contextmenu", function (e) { e.preventDefault(); });
   cv.addEventListener("pointerdown", function (e) {
     if (e.pointerType === "mouse" && e.button !== 0) return;
-    if (!(S.mode === "live" || S.mode === "click") || !S.bmp) return;
+    if (!zoomable()) return;
+    if (e.pointerType !== "mouse") {
+      touches[e.pointerId] = {x: e.clientX, y: e.clientY};
+      try { cv.setPointerCapture(e.pointerId); } catch (x) {}
+      if (fingers().length >= 2) {                    // a second finger: zoom / move the picture, no point
+        if (drag) { drag = null; hideLoupe(); draw(); }
+        waitAllUp = true; startPinch(); e.preventDefault(); return;
+      }
+    }
+    if (waitAllUp || drag) return;
+    if (!(S.mode === "live" || S.mode === "click")) return;
     S.touch = e.pointerType !== "mouse";
     if (S.mode === "live") freeze();
-    down = true; lastE = e;
+    var b = toBmp(e.clientX, e.clientY);
+    drag = {id: e.pointerId, touch: S.touch, x: b[0], y: b[1], cx: e.clientX, cy: e.clientY, t: e.timeStamp};
     try { cv.setPointerCapture(e.pointerId); } catch (x) {}
     clearTimeout(nudgeTimer);
-    showLoupe(e);
+    ui(); frame(renderDrag);
     e.preventDefault();
   });
   cv.addEventListener("pointermove", function (e) {
+    if (touches[e.pointerId]) touches[e.pointerId] = {x: e.clientX, y: e.clientY};
+    if (pinch) { if (fingers().length >= 2) movePinch(); return; }
     if (!(S.mode === "live" || S.mode === "click") || !S.bmp) return;
-    if (e.pointerType === "mouse" || down) { lastE = e; showLoupe(e); }
+    if (drag) {
+      if (e.pointerId !== drag.id) return;
+      var evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+      (evs.length ? evs : [e]).forEach(follow);
+      frame(renderDrag);
+    } else if (e.pointerType === "mouse") {           // hovering: magnifier only
+      var x = e.clientX, y = e.clientY;
+      frame(function () { var b = toBmp(x, y); showLoupeAt(b[0], b[1], x, y, false); });
+    }
   });
-  cv.addEventListener("pointerup", function (e) {
-    if (!down) return;
-    down = false;
-    if (S.mode === "click") { var b = toBmp(e.clientX, e.clientY); addPoint([r1(b[0]), r1(b[1])]); }
-    if (e.pointerType !== "mouse") hideLoupe(); else showLoupe(e);
-  });
-  cv.addEventListener("pointercancel", function () { down = false; hideLoupe(); });
-  cv.addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse" && !down) hideLoupe(); });
+  function endDrag(e, place) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var d = drag; drag = null;
+    if (place && S.mode === "click") addPoint([r1(d.x), r1(d.y)]);
+    else draw();
+    if (place && d.touch && S.points.length) showLoupeOnLast();    // shows where it went, then hides itself
+    else if (!d.touch && place) showLoupeAt(d.x, d.y, d.cx, d.cy, false);
+    else hideLoupe();
+  }
+  function fingerUp(e) {
+    delete touches[e.pointerId];
+    var n = fingers().length;
+    if (n < 2) pinch = null;
+    if (n === 0) waitAllUp = false;
+  }
+  cv.addEventListener("pointerup", function (e) { fingerUp(e); endDrag(e, true); });
+  cv.addEventListener("pointercancel", function (e) { fingerUp(e); endDrag(e, false); });
+  cv.addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse" && !drag) hideLoupe(); });
 
   // ---------- flow ----------
   function freeze() {
@@ -551,7 +661,7 @@
     if (!haveBmp) ph.textContent = fails >= 2 ? "Cannot reach the program. Is it running? Trying again…" : (S.frameErr || "Waiting for the camera picture…");
     renderMsg();
 
-    cv.classList.toggle("act", m === "live" || m === "click");
+    cv.classList.toggle("act", m === "live" || m === "click" || m === "preview");
 
     // instruction
     var step = S.steps[Math.min(i, n - 1)], txt = "", sub = "", showDiag = false;
@@ -563,7 +673,8 @@
     } else if (m === "live" || m === "click") {
       txt = "Point " + (i + 1) + " of " + n + ": click the " + esc(step.label).replace(/\b[A-Z]{3,}\b/g, "<b>$&</b>");
       sub = m === "live" ? "The picture freezes when you start clicking. Make sure the whole board is visible and the board is empty."
-                         : "Press and slide until the cross sits exactly on the spot, then release. Zoom is shown beside your pointer.";
+                         : S.touch ? "Two fingers zoom in. Then touch near the spot and slide slowly: the cross moves slower than your finger. Lift when it sits exactly on the spot."
+                         : "Press and slide until the cross sits exactly on the spot, then release. The mouse wheel zooms in.";
       showDiag = true;
     } else if (m === "preview") {
       txt = "All " + n + " points placed";

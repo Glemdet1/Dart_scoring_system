@@ -69,7 +69,7 @@ Choose players and game and throw.
   `sudo poweroff`.
 
 ## Settings
-The settings are in `pi/settings.conf` (camera, picture size, helper detector, buttons on the TV, debug pictures).
+The settings are in `pi/settings.conf` (camera, picture size, helper detector, buttons on the TV).
 Change them with `nano pi/settings.conf`, then type `sudo reboot`.
 
 ## Updating to a newer version

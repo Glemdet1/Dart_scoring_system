@@ -1,5 +1,5 @@
 """Web server: scoreboard, calibration page and their API."""
-import json, math, os, socket, threading
+import json, math, os, socket, sys, threading
 
 import cv2
 import numpy as np
@@ -21,6 +21,12 @@ def local_ip():
         return ip
     except OSError:
         return "127.0.0.1"
+
+
+class _HTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    # On Windows "reuse address" lets two programs silently share one port; then the buttons reach the wrong one.
+    allow_reuse_address = not sys.platform.startswith("win")
 
 
 class ScoreServer:
@@ -77,7 +83,12 @@ class ScoreServer:
                 if self.path == "/api/action":
                     try:
                         n = int(self.headers.get("Content-Length", 0))
-                        outer.push_action(json.loads(self.rfile.read(n) or b"{}"))
+                        if not 0 <= n <= 100000:
+                            raise ValueError("body too large")
+                        action = json.loads(self.rfile.read(n) or b"{}")
+                        if not isinstance(action, dict):
+                            raise ValueError("body must be a JSON object")
+                        outer.push_action(action)
                         self._send(200, b"{}", "application/json")
                     except (ValueError, OSError):
                         self._send(400, b"{}", "application/json")
@@ -101,11 +112,12 @@ class ScoreServer:
                 else:
                     self._send(404, b"not found", "text/plain")
 
-        self.httpd = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+        self.httpd = _HTTPServer(("0.0.0.0", port), Handler)
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
 
     def stop(self):
         self.httpd.shutdown()
+        self.httpd.server_close()     # frees the port
 
 
 MAX_CALIB_ERR_MM = 5.0
@@ -192,7 +204,7 @@ class CalibApi:
         return res
 
 
-def handle_action(a, scorer, game, frame, t, debug):
+def handle_action(a, scorer, game, frame, t, log=print):
     """A button press from the scoreboard page."""
     kind = a.get("type")
     if kind == "new":
@@ -200,14 +212,12 @@ def handle_action(a, scorer, game, frame, t, debug):
         game.started = True
         scorer.reset_darts()
         game._event("start", "GAME ON", "")
-        debug.log(f"          new game: {game.names} {'cricket' if game.cricket else game.start}")
+        log(f"          new game: {game.names} {'cricket' if game.cricket else game.start}")
     elif kind == "rematch":
         game.reset(rematch=True)
         scorer.reset_darts()
         game._event("start", "GAME ON", "")
     elif kind in ("set", "undo", "miss"):
-        # every manual correction saves a picture + what the camera saw, so it can be reproduced
-        seen = [lab for _, lab in scorer.tips]
         before = [l for l, _ in (game.turn or game.final_turn)]
         if kind == "set":
             try:
@@ -219,20 +229,15 @@ def handle_action(a, scorer, game, frame, t, debug):
         else:
             scorer.add_miss()
         after = [l for l, _ in (game.turn or game.final_turn)]
-        debug.log(f"          EDIT ({kind}): counted {before} -> {after} | camera saw {seen}")
-        debug.snap("edit", frame, t, scorer.last_full)
-    elif kind == "snap":
-        note = str(a.get("note", "")).strip()[:300]
-        if note:
-            debug.log(f"          NOTE: {note}")
-        debug.snap("manual", frame, t, scorer.last_full)
+        log(f"          corrected: {before} -> {after}")
+    elif kind == "next":
+        scorer.new_turn()
     elif kind == "reference":
         if not scorer.calibrated:
-            debug.log("          empty board picture refused: not calibrated yet")
+            log("          empty board picture refused: not calibrated yet")
             return
         scorer.set_empty(frame, t, scorer.last_full)
         cv2.imwrite(EMPTY_FILE, frame)
-        debug.save_empty(frame)
-        debug.log("          empty board picture updated")
+        log("          empty board picture updated")
 
 
