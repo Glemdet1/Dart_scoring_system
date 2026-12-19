@@ -36,11 +36,11 @@ The camera cable has to reach from the board to the Pi. Up to 5 m of USB cable i
 Open a terminal on the Pi (or connect from your PC with `ssh <username>@dartpi.local`) and type:
 
 ```bash
-git clone https://github.com/glemdet1/dart_scoring_system.git
+git clone https://github.com/Glemdet1/Dart_scoring_system.git
 ```
 
 ```bash
-cd dart_scoring_system && bash pi/install.sh
+cd Dart_scoring_system && bash pi/install.sh
 ```
 
 ```bash
@@ -74,7 +74,7 @@ Change them with `nano pi/settings.conf`, then type `sudo reboot`.
 
 ## Updating to a newer version
 ```bash
-cd ~/dart_scoring_system && bash pi/update.sh
+cd ~/Dart_scoring_system && bash pi/update.sh
 ```
 Your calibration and settings are kept.
 

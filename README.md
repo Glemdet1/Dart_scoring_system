@@ -3,23 +3,30 @@
 Python/OpenCV program that counts darts automatically from a USB camera, with a live scoreboard in the browser
 (PC, phone or TV). One camera, no special hardware.
 
-## The Windows program
-Make it once: install Python (python.org), then double-click `build_app.bat`. It takes a few minutes and makes
-`Dartcounter program\Dartcounter.exe`. From then on, double-click that exe. It opens in its own window: no Python,
-command window or browser needed. Close the window to stop it. Right-click the exe > *Show more options* > *Send to* >
-*Desktop* for a shortcut.
-- You can move the whole `Dartcounter program` folder anywhere, but keep the exe and `_internal` together.
-- `calibration.json`, `empty_board.png` and `dartcounter.log` (look here if something goes wrong) are in that folder.
+## Get started (Windows)
+1. Download **`Dartcounter-Windows.zip`** from the [latest release](https://github.com/Glemdet1/Dart_scoring_system/releases/latest)
+   and unzip it anywhere (right-click > *Extract All*).
+2. Plug in the camera and double-click `Dartcounter.exe` in the `Dartcounter program` folder. It opens in its own
+   window: no Python or command window needed. Close the window to stop it. Windows may warn about an unknown
+   publisher the first time: click *More info* > *Run anyway*.
+3. First time, or when the camera/board has moved: press **Calibrate** and follow the steps (click 9 points on the
+   board, save, then take a picture of the empty board).
+4. Choose players and game and throw.
+
+- Shortcut: right-click the exe > *Show more options* > *Send to* > *Desktop*.
+- Keep the exe and the `_internal` folder together. `calibration.json`, `empty_board.png` and `dartcounter.log`
+  (look here if something goes wrong) are saved next to the exe.
 - Phone or TV: open the address shown at the top of the window. Windows may ask once to allow network access.
 - Another camera: add ` --source 1` after the exe in the shortcut's *Target*.
-- After changing the code, run `build_app.bat` to make the program again (your calibration is kept).
 
-## Running from the source code (Windows)
+## Running from the source code
+For changing the code, or on Mac/Linux.
 1. Install Python, then the packages: `py -m pip install -r requirements.txt`
 2. Double-click `Start Dartcounter.bat` (or run `py -m dartcounter`). The window shows an address, open it in a browser.
-3. First time, or when the camera/board has moved: open the scoreboard page, press **Calibrate** and follow the steps
-   (click 9 points on the board, save, then take a picture of the empty board).
-4. Choose players and game on the scoreboard page and throw.
+3. Calibrate and play as above.
+
+To make the Windows program yourself: double-click `build_app.bat`. It takes a few minutes and makes
+`Dartcounter program\Dartcounter.exe` (your calibration in that folder is kept).
 
 ## Raspberry Pi behind the TV
 To play without a PC: plug the camera into a Raspberry Pi connected to the TV. The scoreboard then starts full screen
