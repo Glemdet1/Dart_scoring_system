@@ -1,19 +1,19 @@
 __pycache__/
 *.pyc
-# your own setup and pictures
+# your own setup, results and pictures
 calibration.json
 empty_board.png
-debug/
+highscores.json
 *.mp4
-# AGPL-licensed YOLO files are not part of this repository (see README)
-helpers/extra_detector_yolo.py
-*.pt
-.pytest_cache/
+# only for working on the detection: debug pictures, and the tools that replay them
+debug/
+dartcounter/debug.py
+tune/
 # Raspberry Pi: your own settings and the Python environment
 pi/settings.conf
 .venv/
-# the Windows app and what it makes
+# the Windows program and what it makes
 build/
 Dartcounter program/
 webview/
-dartcounter.log
+dartcounter*.log

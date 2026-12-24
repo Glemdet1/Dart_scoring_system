@@ -1,0 +1,8 @@
+/* Party games that draw their own board (boardfx.js): Chain Reaction, Chaos Cards, Random Target */
+canvas.bfx { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.bhud { position: absolute; left: 0; top: 0; padding: 1.6vmin 2vmin; font-size: clamp(15px, 2.6vmin, 32px); text-shadow: 0 1px 5px #000; } .bhud b { font-weight: 750; }
+.osmall { color: var(--dim); font-size: clamp(12px, 1.8vmin, 21px); white-space: nowrap; }
+.bhelp { position: absolute; left: 2vmin; bottom: 1.6vmin; font-size: clamp(12px, 1.6vmin, 19px); color: #a9bac8; display: grid; grid-template-columns: auto auto; gap: .25em .6em; align-items: center; max-width: 9.5em; line-height: 1.15; }
+.bhelp span { width: 1.1em; height: 1.1em; border-radius: 3px; border: 1px solid #45586a; } .bhelp .k1 { background: #38bdf8; } .bhelp .k2 { background: #ffb02e; }
+@media (max-width: 900px), (max-aspect-ratio: 1/1) { .bhelp { max-width: none; grid-template-columns: repeat(6, auto); } }
+@media (max-width: 900px), (max-aspect-ratio: 1/1) { .party.chaos { min-height: 138vw; } }

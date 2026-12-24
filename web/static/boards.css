@@ -1,0 +1,25 @@
+/* the leaderboards */
+.ltab { width: 100%; border-collapse: collapse; }
+.ltab th { color: var(--dim); font-weight: 500; font-size: .72em; text-align: right; padding: 0 .7em .35em; white-space: nowrap; }
+.ltab td { padding: .36em .7em; border-top: 1px solid var(--line); }
+.ltab .pl { width: 1.6em; color: var(--dim); text-align: right; }
+.ltab .r1 .pl { color: #ffd23f; font-weight: 800; } .ltab .r2 .pl { color: #d5dde6; font-weight: 800; } .ltab .r3 .pl { color: #e0975a; font-weight: 800; }
+.ltab .who { width: 99%; max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.ltab .v { text-align: right; white-space: nowrap; color: #c4cdd8; } .ltab td.main { color: var(--text); font-weight: 750; }
+.ltab .mine td { background: rgba(251, 191, 36, .16); } .ltab .mine .who, .ltab .mine .main { color: #ffd76a; }
+.ltab .day { color: var(--dim); white-space: nowrap; font-size: .8em; }
+.ltab .rm { padding: 0 .3em 0 0; } .ltab .rm button { background: none; border: 0; color: var(--dim); padding: .3em .6em; font-size: .85em; white-space: nowrap; } .ltab .rm button:hover, .ltab .rm button:focus-visible { color: var(--bad); }
+.lnone { color: var(--dim); margin: 1em 0; }
+.lbox h3 { margin: 0 0 .5em; font-size: 1.15em; font-weight: 700; } .lbox h3 span { color: var(--dim); font-weight: 400; margin-left: .4em; }
+.lpage { display: flex; flex-direction: column; gap: clamp(12px, 2vmin, 24px); } .lcard { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: clamp(10px, 2vmin, 24px); font-size: clamp(15px, 2.1vmin, 24px); }
+.hs .ltab { width: min(760px, 100%); font-size: clamp(16px, 2.35vmin, 31px); }
+.lbox { background: var(--panel); border: 1px solid var(--line); border-radius: 2vmin; padding: 2vmin 2.2vmin; overflow: auto; scrollbar-color: var(--line) transparent; font-size: clamp(14px, 2.2vmin, 28px); min-width: 0; }
+.left { position: relative; }
+.left.best { flex-direction: row; } .left.best > * { flex: 1 1 0; min-width: 0; }
+.left.best .cards { grid-template-columns: 1fr; grid-template-rows: none; grid-auto-rows: 1fr; } .left.best .cards.n3 .score, .left.best .cards.n4 .score { font-size: clamp(30px, 8vmin, 110px); } .left.best .cards.n3 .fin, .left.best .cards.n4 .fin { display: none; }
+.party + .lbox { position: absolute; left: 50%; top: 50%; width: min(92%, 96vmin); max-height: 94%; transform: translate(-50%, -50%); background: rgba(11, 16, 23, .95); animation: lin .5s 4s both; }
+@keyframes lin { from { opacity: 0; } to { opacity: 1; } }
+@media (max-width: 900px), (max-aspect-ratio: 1/1) { .left.best { flex-direction: column; } .left.best > * { flex: none; } .left.best .cards { min-height: 0; } .lcard { padding: 10px 4px; } .ltab th, .ltab td { padding-left: .4em; padding-right: .4em; } }
+.left.best .card .score { font-size: clamp(36px, 11vmin, 170px); }
+.left.best .n3 .meta, .left.best .n4 .meta { position: absolute; right: 2vmin; bottom: 1vmin; } .left.best .n3 .meta > :first-child, .left.best .n4 .meta > :first-child { display: none; }
+.hs { scrollbar-color: var(--line) transparent; }

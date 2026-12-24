@@ -2,7 +2,12 @@
 
 The scoreboard page is shown inside the window (Microsoft Edge WebView2, part of Windows 11). The camera and the
 scoring run in a background thread, exactly as in app.py. Phones and TVs can still open the web address."""
-import html, os, socket, sys, threading, traceback
+import html
+import os
+import socket
+import sys
+import threading
+import traceback
 
 TITLE = "Dartcounter"
 
@@ -28,26 +33,20 @@ def page(title, text):
 
 
 def data_dir():
-    """Where calibration.json and empty_board.png live: next to the program."""
+    """Where everything is saved (calibration, high scores ...): next to the program."""
     if getattr(sys, "frozen", False):
         here = os.path.dirname(sys.executable)
     else:
         here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    if not os.access(here, os.W_OK) or _cannot_write(here):
+    test = os.path.join(here, ".write_test")
+    try:
+        with open(test, "w"):
+            pass
+        os.remove(test)
+    except OSError:              # (in "Program Files", for example)
         here = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), TITLE)
         os.makedirs(here, exist_ok=True)
     return here
-
-
-def _cannot_write(folder):
-    p = os.path.join(folder, ".write_test")
-    try:
-        with open(p, "w"):
-            pass
-        os.remove(p)
-        return False
-    except OSError:
-        return True
 
 
 def already_running():
@@ -55,18 +54,23 @@ def already_running():
     if not sys.platform.startswith("win"):
         return False
     import ctypes
-    k = ctypes.WinDLL("kernel32", use_last_error=True)
-    already_running.mutex = k.CreateMutexW(None, False, "Dartcounter-desktop-app")   # held until the program ends
+    from ctypes import wintypes
+    k, u = ctypes.WinDLL("kernel32", use_last_error=True), ctypes.WinDLL("user32")
+    k.CreateMutexW.restype = u.FindWindowW.restype = wintypes.HANDLE
+    k.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    u.IsIconic.argtypes = u.SetForegroundWindow.argtypes = [wintypes.HANDLE]
+    u.ShowWindow.argtypes = [wintypes.HANDLE, ctypes.c_int]
+    mutex = already_running.mutex = k.CreateMutexW(None, True, "Dartcounter-desktop-app")     # (ours until the program ends)
     if ctypes.get_last_error() != 183:      # ERROR_ALREADY_EXISTS
         return False
-    u = ctypes.WinDLL("user32")
-    u.FindWindowW.restype = ctypes.c_void_p
-    hwnd = ctypes.c_void_p(u.FindWindowW(None, TITLE))
-    if hwnd:
-        if u.IsIconic(hwnd):
-            u.ShowWindow(hwnd, 9)
-        u.SetForegroundWindow(hwnd)
-    return True
+    window = u.FindWindowW(None, TITLE)
+    if window:
+        if u.IsIconic(window):
+            u.ShowWindow(window, 9)
+        u.SetForegroundWindow(window)
+        return True
+    # no window: the other one is just closing. Wait until it is gone, then start
+    return k.WaitForSingleObject(mutex, 10000) not in (0, 0x80)
 
 
 def free_port(first=8000):
@@ -98,6 +102,10 @@ def main():
     folder = data_dir()
     os.chdir(folder)             # (config.py uses paths relative to the current folder)
     if sys.stdout is None or getattr(sys, "frozen", False):
+        try:
+            os.replace("dartcounter.log", "dartcounter.old.log")      # (kept, in case the last time ended with an error)
+        except OSError:
+            pass
         sys.stdout = sys.stderr = open("dartcounter.log", "w", encoding="utf-8", buffering=1)
 
     import webview
@@ -109,13 +117,18 @@ def main():
         TITLE, html=page(TITLE, "Starting the camera…"), js_api=api, width=1280, height=800,
         min_size=(720, 520), maximized=True, background_color="#0a0e14")
 
-    def engine():
+    shown = None                 # the message in the window, None: the scoreboard
+
+    def ready(port):
+        nonlocal shown
         shown = None
+        window.load_url(f"http://localhost:{port}/")
+
+    def engine():
+        nonlocal shown
         while not stop.is_set():
-            port = free_port()
             try:
-                rc = run_engine(["--no-gui", "--port", str(port)] + sys.argv[1:], stop=stop,
-                                on_ready=lambda p: window.load_url(f"http://localhost:{p}/"))
+                rc = run_engine(["--no-gui", "--port", str(free_port())] + sys.argv[1:], stop=stop, on_ready=ready)
                 title, text = PROBLEMS.get(rc, ("The camera stopped", "Starting again…"))
             except (Exception, SystemExit) as e:  # noqa: BLE001
                 traceback.print_exc()

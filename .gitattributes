@@ -1,0 +1,4 @@
+# On every computer, and in the ZIP download of GitHub: Windows line ends in .bat files, Linux ones in the files for the Raspberry Pi
+*.bat text eol=crlf
+*.sh text eol=lf
+*.conf text eol=lf

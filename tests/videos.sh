@@ -6,5 +6,5 @@ V=${1:?folder with videos}; HELP=${2:-off}
 for f in "$V"/*.mp4; do
   n=$(basename "$f" .mp4)
   echo "== $n (truth: ${n//_/,}) helper=$HELP"
-  timeout 250 python3 -m dartcounter --source "$f" --auto-empty --no-gui --no-server --helper "$HELP" 2>&1 | grep -E "dart [123]:|removed|extra" | cut -c1-110
+  timeout 250 python3 -m dartcounter --source "$f" --auto-empty --no-gui --no-server --no-debug --helper "$HELP" 2>&1 | grep -E "dart [123]:|removed|extra" | cut -c1-110
 done

@@ -1,2 +1,0 @@
-# optional: helper detector (see README)
-onnxruntime

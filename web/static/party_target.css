@@ -1,0 +1,11 @@
+/* Random Target: what to hit, beside the board (above it on a phone) */
+.party .tcard { position: absolute; left: 2vmin; top: 50%; transform: translateY(-50%); width: 25%; text-align: center; text-shadow: 0 1px 6px #000; }
+.tcard.in { animation: tcard .45s both; animation-delay: var(--w, 0s); } @keyframes tcard { from { opacity: 0; transform: translateY(-50%) scale(.6); } }
+.tcard small { display: block; color: #c3d0dc; font-size: clamp(15px, 2.8vmin, 34px); }
+.tcard b { display: block; color: #ffd23f; font-weight: 850; line-height: 1.05; font-size: clamp(26px, 6.4vmin, 84px); margin: .1em 0 .2em; } .tcard b.n { font-size: clamp(56px, 17vmin, 230px); line-height: .95; }
+.tcard p { margin: 0; color: #c3d0dc; font-size: clamp(13px, 2vmin, 25px); line-height: 1.35; }
+.tcol { display: grid; gap: 1.2vmin; margin: 1.4vmin 0 2vmin; } .tcol span { display: flex; align-items: center; gap: .5em; font-weight: 750; font-size: clamp(18px, 3.8vmin, 48px); }
+.tcol i { width: 1.35em; height: 1.35em; flex: none; border-radius: 50%; background: var(--k); border: 2px solid #9fb0c0; font-style: normal; color: #fff; line-height: 1.3; } .tcol .ok { color: #4ade80; } .tcol .ok i { border-color: #4ade80; }
+@media (min-width: 901px) and (min-aspect-ratio: 1/1) { body.over .tcard { visibility: hidden; } }      /* (the top 10 stands there now) */
+@media (max-width: 900px), (max-aspect-ratio: 1/1) { .party.target { min-height: 142vw; } .party .tcard { left: 4%; width: 92%; top: 9vw; transform: none; } .tcard b.n { font-size: 19vw; } .tcard b { font-size: 11vw; }
+  .tcol { grid-template-columns: repeat(3, auto); justify-content: center; gap: 4vw; } .tcol span { font-size: 5vw; } @keyframes tcard { from { opacity: 0; transform: scale(.6); } } }

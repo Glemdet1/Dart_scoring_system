@@ -6,20 +6,21 @@
 <title>Dart scoreboard</title>
 <style>
   :root {
-    --bg: #0a0e14; --panel: #121923; --panel2: #18212d; --line: #263243;
-    --text: #eef3f8; --dim: #8796a8; --accent: #38bdf8; --good: #4ade80; --bad: #f87171; --gold: #fbbf24;
+    --bg: #0b0f15; --panel: #131a24; --panel2: #1a2330; --line: #253040;
+    --text: #eef3f8; --dim: #93a2b4; --accent: #38bdf8; --good: #4ade80; --bad: #f87171; --gold: #fbbf24;
     --p0: #38bdf8; --p1: #fb923c; --p2: #a3e635; --p3: #c084fc;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
-    font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; overflow: hidden; }
+    font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; overflow: hidden; }
   body { display: flex; flex-direction: column; }
   .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
 
   header { display: flex; align-items: center; gap: 16px; padding: 1.2vmin 2.4vmin; color: var(--dim);
     font-size: clamp(14px, 2vmin, 26px); }
-  header .mode { color: var(--text); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  header .mode { color: var(--text); font-weight: 700; font-size: 1.15em; }
   header .sp { flex: 1; }
+  header a { color: var(--gold); }
   .dot { display: inline-block; width: .7em; height: .7em; border-radius: 50%; background: var(--bad); margin-right: .5em; }
   .dot.ok { background: var(--good); } .dot.wait { background: var(--gold); }
 
@@ -32,10 +33,11 @@
   .cards.n1 { grid-template-columns: 1fr; }
   .cards.n2 { grid-template-columns: 1fr 1fr; }
   .cards.n3, .cards.n4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
-  .card { position: relative; background: var(--panel); border: 2px solid var(--line); border-radius: 2vmin;
+  .card { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 2vmin;
     padding: 2vmin 2.4vmin; display: flex; flex-direction: column; justify-content: space-between; min-height: 0;
-    transition: border-color .3s, box-shadow .3s, transform .3s; opacity: .78; }
-  .card.active { opacity: 1; border-color: var(--c); box-shadow: 0 0 0 1px var(--c), 0 0 5vmin -1vmin var(--c); }
+    transition: border-color .3s, box-shadow .3s, transform .3s; }
+  .card:not(.active) .score { color: var(--dim); }
+  .card.active { border-color: var(--c); background: color-mix(in srgb, var(--c) 9%, var(--panel)); }
   .card .name { display: flex; align-items: center; gap: .6em; font-size: clamp(16px, 3.2vmin, 40px); font-weight: 600; color: var(--c); }
   .card .name i { width: .55em; height: .55em; border-radius: 50%; background: var(--c); }
   .card .score { font-size: clamp(48px, 17vmin, 260px); font-weight: 800; line-height: .95; letter-spacing: -.02em; }
@@ -57,12 +59,12 @@
   .tag.bust { background: var(--bad); color: #fff; }
 
   /* cricket */
-  .cricket { flex: 1; min-height: 0; background: var(--panel); border: 2px solid var(--line); border-radius: 2vmin; padding: 1.4vmin 2vmin;
+  .cricket { flex: 1; min-height: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 2vmin; padding: 1.4vmin 2vmin;
     display: grid; grid-auto-rows: 1fr; align-items: stretch; }
   .cricket .row { display: grid; align-items: center; border-bottom: 1px solid var(--line); }
   .cricket .row:last-child { border-bottom: 0; }
-  .cricket .head .pn { text-align: center; color: var(--c); font-weight: 700; font-size: clamp(14px, 2.8vmin, 34px); opacity: .75; }
-  .cricket .head .pn.active { opacity: 1; text-shadow: 0 0 1.6vmin var(--c); }
+  .cricket .head .pn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; color: var(--c); font-weight: 700; font-size: clamp(14px, 2.8vmin, 34px); opacity: .75; }
+  .cricket .head .pn.active { opacity: 1; background: color-mix(in srgb, var(--c) 14%, transparent); border-radius: 1.4vmin; }
   .cricket .head .pp { display: block; color: var(--text); font-size: clamp(22px, 6vmin, 80px); font-weight: 800; }
   .cricket .t { text-align: center; font-size: clamp(22px, 5vmin, 64px); font-weight: 800; color: var(--dim); }
   .cricket .t.open { color: var(--text); }
@@ -70,13 +72,18 @@
   .cricket .m svg { width: clamp(28px, 6vmin, 80px); height: clamp(28px, 6vmin, 80px); }
 
   /* right column */
-  .turn { background: var(--panel); border: 2px solid var(--line); border-radius: 2vmin; padding: 2vmin 2.4vmin; }
+  .turn { background: var(--panel); border: 1px solid var(--line); border-radius: 2vmin; padding: 2vmin 2.4vmin; }
   .turn h2 { margin: 0 0 1vmin; font-size: clamp(14px, 2.4vmin, 30px); font-weight: 600; color: var(--dim); }
   .turn h2 b { color: var(--c); }
-  .slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.2vmin; }
+  .slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.2vmin; }
   .slot { background: var(--panel2); border: 1px solid var(--line); border-radius: 1.4vmin; padding: 1vmin 1.2vmin;
     min-height: 9vmin; display: flex; flex-direction: column; justify-content: center; align-items: center; color: var(--dim); }
-  .slot .lab { font-size: clamp(20px, 5vmin, 64px); font-weight: 800; color: var(--text); line-height: 1; }
+  /* the zoomed board above each dart's score */
+  .zb { width: 100%; aspect-ratio: 4 / 3; border-radius: 1vmin; overflow: hidden; margin-bottom: .8vmin; background: #0b1017; }
+  .zb canvas { display: block; width: 100%; height: 100%; }
+  .zb.empty { opacity: .16; }
+  .zb.nospot { opacity: .45; }
+  .slot .lab { font-size: clamp(18px, min(5vmin, 3.6vw), 64px); font-weight: 800; color: var(--text); line-height: 1; white-space: nowrap; }
   .slot .pts { font-size: clamp(11px, 2vmin, 24px); margin-top: .3em; }
   .slot.pop { animation: pop .45s ease-out; border-color: var(--c); }
   @keyframes pop { 0% { transform: scale(.6); opacity: 0; } 60% { transform: scale(1.12); } 100% { transform: scale(1); opacity: 1; } }
@@ -84,9 +91,47 @@
   .sum b { color: var(--text); font-size: 1.5em; }
   .sum .warn { color: var(--bad); font-weight: 800; }
   .sum .hint { color: var(--gold); font-weight: 600; }
+  .ask { margin-top: 1.4vmin; padding: 1.2vmin 1.6vmin; border: 2px solid var(--gold); border-radius: 1.4vmin; background: var(--panel2);
+    display: flex; flex-wrap: wrap; align-items: center; gap: 1vmin 1.6vmin; font-size: clamp(13px, 2.2vmin, 28px); }
+  .ask b { color: var(--gold); }
+  .ask button { font: inherit; font-weight: 700; padding: .5em 1.1em; border-radius: 1vmin; border: 0; background: var(--good); color: #05210f; cursor: pointer; }
+  .ask span { color: var(--dim); }
+  .ask.done { border-color: var(--good); color: var(--good); }
+  /* throw for the bull */
+  .turn h2 .bsub { font-size: .7em; color: var(--dim); font-weight: 400; margin-left: .4em; }
+  .slots.b2, .slots.b4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .slots.b4 { gap: .8vmin; }
+  .slots.b4 .slot { padding: .6vmin 1vmin; min-height: 0; }
+  .slots.b4 .zb { aspect-ratio: 3 / 1; margin-bottom: .4vmin; }
+  .slots.b4 .lab { font-size: clamp(16px, 3.6vmin, 46px); }
+  .bslot { border-color: var(--c); border-width: 1px; min-width: 0; }
+  .bslot .pts { text-align: center; }
+  .bslot .bname { color: var(--c); font-weight: 700; font-size: clamp(12px, 2.2vmin, 26px); margin-bottom: .5vmin;
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bslot.won { border-width: 2px; box-shadow: 0 0 0 1px var(--c), 0 0 3vmin -.5vmin var(--c); }
+  .bslot.won .pts { color: var(--gold); font-weight: 700; }
+  .bslot.again .pts { color: var(--bad); }
+  .pick { margin-top: 1.4vmin; display: flex; flex-wrap: wrap; align-items: center; gap: .8vmin; color: var(--dim); font-size: clamp(12px, 1.8vmin, 22px); }
+  .pick button { font-size: inherit; padding: .4em .9em; border-color: var(--c); }
+  body.tv .pick { display: none; }
+  /* coin flip */
+  #coin { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 25;
+    background: rgba(5, 8, 12, .93); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  .light * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+  .light .aim, .light .hot, .light .bw, .light .crystal { animation: none; }
+  #coin.show { display: flex; }
+  .coinwrap { display: flex; flex-direction: column; align-items: center; gap: 4vmin; }
+  .coin { --c: #fbbf24; width: min(46vmin, 380px); height: min(46vmin, 380px); border-radius: 50%; display: flex; align-items: center;
+    justify-content: center; text-align: center; padding: 3vmin; color: #111; font-weight: 900;
+    background: radial-gradient(circle at 35% 30%, #fff6d5 0%, #f5c84c 38%, #b8860b 100%);
+    border: 1.6vmin solid var(--c); box-shadow: 0 0 0 .5vmin rgba(0,0,0,.35) inset, 0 3vmin 6vmin -2vmin var(--c); }
+  .coin span { line-height: 1.05; word-break: break-word; }
+  .coinres { font-size: clamp(28px, 8vmin, 110px); font-weight: 900; color: var(--gold); opacity: 0; transform: scale(.7);
+    transition: opacity .35s, transform .35s; text-shadow: 0 0 5vmin currentColor; text-align: center; }
+  .coinres.show { opacity: 1; transform: scale(1); }
   .checkout { margin-top: 1.4vmin; padding-top: 1.2vmin; border-top: 1px solid var(--line); }
   .checkout h3 { margin: 0 0 .6vmin; font-size: clamp(12px, 2vmin, 24px); color: var(--dim); font-weight: 600; }
-  .boardbox { flex: 1; min-height: 0; background: var(--panel); border: 2px solid var(--line); border-radius: 2vmin;
+  .boardbox { flex: 1; min-height: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 2vmin;
     position: relative; }
   .boardbox svg { position: absolute; left: 1vmin; top: 1vmin; width: calc(100% - 2vmin); height: calc(100% - 2vmin); }
 
@@ -94,8 +139,8 @@
   .slot.next { border-style: dashed; }
   .slot:hover { border-color: var(--accent); }
   .hintline { margin-top: 1vmin; color: var(--dim); font-size: clamp(11px, 1.7vmin, 20px); }
-  #winner { display: none; margin: 0 2.4vmin 1.2vmin; padding: 1.2vmin 2vmin; border-radius: 1.6vmin; background: linear-gradient(90deg, #14532d, #166534);
-    border: 2px solid var(--good); font-size: clamp(18px, 4vmin, 52px); font-weight: 800; text-align: center; }
+  #winner { display: none; margin: 0 2.4vmin 1.2vmin; padding: 1.2vmin 2vmin; border-radius: 1.6vmin; background: #143a26;
+    border: 1px solid var(--good); font-size: clamp(18px, 4vmin, 52px); font-weight: 800; text-align: center; }
   #winner.show { display: block; }
   #winner .btns { display: flex; gap: 1.2vmin; justify-content: center; margin-top: 1vmin; flex-wrap: wrap; }
   #winner .btns button { font-size: clamp(14px, 2.4vmin, 28px); }
@@ -109,25 +154,33 @@
   footer { display: flex; gap: 1vmin; padding: 0 2.4vmin 1.6vmin; flex-wrap: wrap; }
   body.tv footer { display: none; }
   button, a.btn { font: inherit; font-size: clamp(13px, 2vmin, 22px); color: var(--text); background: var(--panel2); border: 1px solid var(--line);
-    border-radius: .7em; padding: .6em 1.1em; cursor: pointer; text-decoration: none; display: inline-block; }
-  button:hover, a.btn:hover { border-color: var(--accent); }
+    border-radius: 12px; padding: .6em 1.1em; cursor: pointer; text-decoration: none; display: inline-block; }
+  button:hover, a.btn:hover { border-color: #4a5b70; }
+  button:focus-visible, a.btn:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
   button.primary { background: var(--accent); color: #04121c; border-color: var(--accent); font-weight: 700; }
   button.danger:hover { border-color: var(--bad); }
   footer .sp { flex: 1; }
+  #toast { position: fixed; left: 50%; bottom: 9vmin; transform: translateX(-50%); background: var(--good); color: #04121c; font-weight: 700;
+    padding: .5em 1.4em; border-radius: 99px; z-index: 30; display: none; }
+  #toast.show { display: block; }
+  body:not(.debug) .debugonly { display: none; }
 
   /* overlays */
   .overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(5, 8, 12, .78); z-index: 10; }
   .overlay.show { display: flex; }
+  #startup { position: fixed; inset: 0; z-index: 20; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 2vmin; padding: 3vmin; background: var(--bg); text-align: center; }
+  #startup.show { display: flex; }
+  #startup h1 { margin: 0; font-size: clamp(26px, 5vmin, 64px); }
+  #startup p { margin: 0; color: var(--dim); font-size: clamp(16px, 2.6vmin, 32px); }
+  #startup p.warn { color: var(--gold); }
+  #startup .cam { width: min(92vw, 84vh); aspect-ratio: 16 / 9; background: #000; border: 1px solid var(--line); border-radius: 1.6vmin; overflow: hidden; }
+  #startup img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  #stTake { font-size: clamp(20px, 3.4vmin, 44px); padding: 2.2vmin 5vmin; border-radius: 1.6vmin; }
+  #stKeep { background: none; border: 0; color: var(--dim); text-decoration: underline; }
   .dialog { background: var(--panel); border: 1px solid var(--line); border-radius: 2vmin; padding: 3vmin; width: min(640px, 92vw); max-height: 92vh; overflow: auto; }
   .dialog h1 { margin: 0 0 2vmin; font-size: clamp(20px, 3.4vmin, 40px); }
-  .dialog label { display: block; margin: 2vmin 0 .8vmin; color: var(--dim); font-size: clamp(12px, 1.8vmin, 20px); text-transform: uppercase; letter-spacing: .08em; }
   .seg { display: flex; gap: .8vmin; flex-wrap: wrap; }
   .seg button.on { background: var(--accent); color: #04121c; border-color: var(--accent); font-weight: 700; }
-  .names { display: grid; gap: .8vmin; }
-  .names input { font: inherit; font-size: clamp(14px, 2.2vmin, 24px); color: var(--text); background: var(--panel2);
-    border: 1px solid var(--line); border-radius: .6em; padding: .6em .8em; width: 100%; }
-  .names .row { display: flex; align-items: center; gap: 1vmin; }
-  .names .row i { width: .9em; height: .9em; border-radius: 50%; flex: none; }
   .dialog .go { margin-top: 3vmin; display: flex; gap: 1vmin; justify-content: flex-end; }
 
   #flash { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 20; pointer-events: none; }
@@ -146,25 +199,41 @@
     .boardbox { min-height: 90vw; }
     .cards { min-height: 60vh; }
     .cricket { min-height: 70vh; }
+    #phone { display: none; }
   }
 </style>
+<link rel="stylesheet" href="/static/games.css">
+<link rel="stylesheet" href="/static/party_wizard.css">
+<link rel="stylesheet" href="/static/party_boss.css">
+<link rel="stylesheet" href="/static/party_lava.css">
+<link rel="stylesheet" href="/static/party_ships.css">
+<link rel="stylesheet" href="/static/boardfx.css">
+<link rel="stylesheet" href="/static/party_target.css">
+<link rel="stylesheet" href="/static/party_cheers.css">
+<link rel="stylesheet" href="/static/boards.css">
 </head>
 <body>
+<div id="heat"><canvas></canvas></div><canvas id="fx"></canvas>
 <div id="conn">Lost connection to the program</div>
+<div id="toast">Debug picture saved</div>
 <div id="flash"><span></span></div>
+<div id="coin"><div class="coinwrap"><div class="coin"><span></span></div><div class="coinres"></div></div></div>
 
 <header>
   <span class="mode" id="mode">Dart</span>
   <span id="rule"></span>
   <span class="sp"></span>
   <span id="phone"></span>
-  <span id="status"><span class="dot"></span><span id="stxt">...</span></span>
+  <button type="button" id="sound"></button>
+  <span id="status"><span class="dot"></span>...</span>
 </header>
 
+<section id="menu"></section>
 <div id="winner"></div>
 <main>
   <section class="left" id="left"></section>
   <section class="right">
+    <div id="side"></div>
     <div class="turn" id="turn"></div>
     <div class="boardbox" id="boardbox"></div>
   </section>
@@ -175,17 +244,15 @@
   <button id="bMiss">Miss (+0)</button>
   <button id="bNext">Next turn ›</button>
   <span class="sp"></span>
-  <a class="btn" id="bCal" href="/calibrate" title="Calibrate the camera view of the board (click 9 points)">&#128208; Calibrate</a>
-  <button id="bRef" title="Take a new picture of the empty board">Empty board = reference</button>
-  <button id="bFull" title="Full screen on / off (F)">⛶ Full screen</button>
-  <button id="bNew" class="primary">New game</button>
+  <button id="bSet">Settings</button>
+  <button id="bNew" class="primary">Menu</button>
 </footer>
 
 <div class="overlay" id="edit">
   <div class="dialog">
     <h1 id="editTitle">Edit dart</h1>
     <div class="seg" id="multSeg">
-      <button data-v="1" class="on">Single</button><button data-v="2">Double</button><button data-v="3">Triple</button>
+      <button data-v="1" class="on">Single</button><button data-v="2">Double</button><button data-v="3">Treble</button>
     </div>
     <div class="pad" id="pad"></div>
     <div class="go" style="justify-content:space-between">
@@ -195,28 +262,45 @@
   </div>
 </div>
 
-<div class="overlay" id="setup">
+<div id="startup">
+  <h1>Get the board ready</h1>
+  <p id="stText">Turn on the light and take out all the darts.</p>
+  <div class="cam"><img id="stCam" alt="Camera picture of the board"></div>
+  <button class="primary" id="stTake">Take reference picture</button>
+  <button id="stKeep">Use the last picture instead</button>
+</div>
+
+<div class="overlay" id="settings">
   <div class="dialog">
-    <h1>New game</h1>
-    <label>Game</label>
-    <div class="seg" id="modeSeg">
-      <button data-v="501" class="on">501</button><button data-v="301">301</button>
-      <button data-v="701">701</button><button data-v="cricket">Cricket</button>
-    </div>
-    <div id="doBox">
-      <label>Finish</label>
-      <div class="seg" id="doSeg"><button data-v="1" class="on">Double out</button><button data-v="0">Straight out</button></div>
-    </div>
-    <label>Number of players</label>
-    <div class="seg" id="cntSeg">
-      <button data-v="1">1</button><button data-v="2" class="on">2</button><button data-v="3">3</button><button data-v="4">4</button>
-    </div>
-    <label>Names</label>
-    <div class="names" id="names"></div>
-    <div class="go"><button id="sCancel">Cancel</button><button id="sGo" class="primary">Start game</button></div>
+    <h1>Settings</h1>
+    <div class="srow"><span>Sound on this screen<small>Turn it on only on the screen that should play it, e.g. the TV</small></span><button id="sSound"></button></div>
+    <div class="srow"><span>Calm effects<small>Less shaking and fire in the party games, on this screen</small></span><button id="sCalm"></button></div>
+    <div class="srow"><span>Graphics<small id="sPerfNow"></small></span><button id="sPerf"></button></div>
+    <div class="srow"><span>Full screen</span><button id="bFull">Switch (F)</button></div>
+    <div class="srow"><span>Camera view of the board<small>Click 9 points on the board</small></span><a class="btn" href="/calibrate">Calibrate</a></div>
+    <div class="srow"><span>Empty board picture<small>Take a new one when the board has no darts in it</small></span><button id="bRef">Take picture</button></div>
+    <div class="srow debugonly"><input id="note" maxlength="200" placeholder="What went wrong? (optional)"><button id="bSnap">Save debug picture</button></div>
+    <div class="go"><button id="sClose" class="primary">Close</button></div>
   </div>
 </div>
 
+<script src="/static/perf.js"></script>
+<script src="/static/fx.js"></script>
+<script src="/static/lava.js"></script>
+<script src="/static/sound.js"></script>
+<script src="/static/party_wizard.js"></script>
+<script src="/static/party_boss.js"></script>
+<script src="/static/party_lava.js"></script>
+<script src="/static/water.js"></script>
+<script src="/static/party_ships.js"></script>
+<script src="/static/boardfx.js"></script>
+<script src="/static/party_chain.js"></script>
+<script src="/static/party_target.js"></script>
+<script src="/static/party_chaos.js"></script>
+<script src="/static/party_cheers.js"></script>
+<script src="/static/games.js"></script>
+<script src="/static/boards.js"></script>
+<script src="/static/menu.js"></script>
 <script>
 (function () {
   "use strict";
@@ -224,10 +308,12 @@
   var HEX = ["#38bdf8", "#fb923c", "#a3e635", "#c084fc"];
   var NUM = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
   var $ = function (id) { return document.getElementById(id); };
+  var NAMES = {cricket: "Cricket", overload: "Overload", wizard: "Wizard Duel", boss: "Boss Fight", lava: "The Floor is Lava", ships: "Battleships", chain: "Chain Reaction", target: "Random Target", nine: "9-dart high score", chaos: "Chaos Cards", cheers: "Cheers", clock: "Around the clock", doubles: "Doubles", finish: "Finish trainer", practice: "Practise a finish", shanghai: "Shanghai", halve: "Halve-It", killer: "Killer"};
   var tv = /[?&]tv/.test(location.search);
   if (tv) document.body.classList.add("tv");
 
-  var dismissed = false, autoShown = false;
+  var autoShown = false, gameId = null, games, menu, clock = 0, last10 = 0;
+  var debug = false;             // debug pictures are saved (dartcounter/debug.py): shows the button and question for them
   var last = "", prevTurn = 0, lastEvent = null, offline = 0, state = null;
 
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]; }); }
@@ -256,20 +342,177 @@
     for (var k = 0; k < 20; k++) { var q1 = pt(15.9, k * 18 + 9), q2 = pt(170, k * 18 + 9); s += '<line x1="' + q1[0] + '" y1="' + q1[1] + '" x2="' + q2[0] + '" y2="' + q2[1] + '"/>'; }
     return s + '</g>';
   })();
-  function boardSvg(turn, cur) {
+  function boardSvg(turn, cur, who, extra) {
     var m = "";
     turn.forEach(function (d, i) {
       if (d.x == null) return;
       var x = Math.max(-195, Math.min(195, d.x)), y = Math.max(-195, Math.min(195, d.y));
-      m += '<g><circle cx="' + x + '" cy="' + y + '" r="11" fill="' + HEX[cur % 4] + '" stroke="#fff" stroke-width="2.5"/>' +
+      m += '<g><circle cx="' + x + '" cy="' + y + '" r="11" fill="' + HEX[(who ? who[i] : cur) % 4] + '" stroke="#fff" stroke-width="2.5"/>' +
            '<text x="' + x + '" y="' + y + '" font-size="13" font-weight="800" fill="#04121c" text-anchor="middle" dominant-baseline="central">' + (i + 1) + '</text></g>';
     });
-    return '<svg viewBox="-205 -205 410 410" xmlns="http://www.w3.org/2000/svg">' + boardStatic + m + '</svg>';
+    return '<svg viewBox="-205 -205 410 410" xmlns="http://www.w3.org/2000/svg">' + boardStatic + (extra || "") + m + '</svg>';
   }
+
+  // ---------- zoomed board per dart ----------
+  // Each dart of the turn gets a small board that zooms in on where it landed. A dart corrected by hand
+  // (the server then puts it in the middle of the chosen field) glides there.
+  var ZW = 120, ZH = 90;            // the picture's shape (4:3)
+  var ZS = 115, FULL = 430;         // mm across: zoomed in, and the whole board
+  var FULLV = {x: 0, y: 0, s: FULL, dx: null, dy: null};
+  var zv = [null, null, null, null], zRaf = 0, zLast = 0, rendered = false;
+  var calm = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  function ease(p) { return p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; }
+  function zAt(z, now) {
+    var a = z.anim, to = z.to;
+    if (!a) return to;
+    var p = Math.min(1, (now - a.t0) / a.dur), e = ease(p), f = a.from;
+    var s = Math.exp(Math.log(f.s) + (Math.log(to.s) - Math.log(f.s)) * e), x, y;
+    if (a.dive) {    // zooming in: the dart's spot glides steadily from where it was on the whole board to the middle
+      x = to.x - (1 - e) * a.ux * s; y = to.y - (1 - e) * a.uy * s;
+    } else {         // moved to another field: pull back a little on the way when it is far
+      s *= 1 + a.bump * Math.sin(Math.PI * e);
+      x = f.x + (to.x - f.x) * e; y = f.y + (to.y - f.y) * e;
+    }
+    var dx = to.dx, dy = to.dy;
+    if (dx != null && f.dx != null && !a.dive) { dx = f.dx + (to.dx - f.dx) * e; dy = f.dy + (to.dy - f.dy) * e; }
+    return {x: x, y: y, s: s, dx: dx, dy: dy, done: p >= 1};
+  }
+  function zSet(i, d, animate, now) {
+    if (!d) { zv[i] = null; return; }
+    var has = d.x != null;
+    var key = d.label + "|" + (has ? d.x.toFixed(1) + "," + d.y.toFixed(1) : "");
+    var z = zv[i];
+    if (z && z.key === key) return;
+    var to = has ? {x: d.x, y: d.y, s: ZS, dx: d.x, dy: d.y} : FULLV;
+    var from = z ? zAt(z, now) : FULLV, a = null;
+    if (animate && !calm) {
+      a = {from: from, t0: now, dive: !z, dur: z ? 950 : 1300};
+      if (a.dive) { a.ux = (to.x - from.x) / from.s; a.uy = (to.y - from.y) / from.s; }
+      else a.bump = Math.min(1.4, Math.hypot(to.x - from.x, to.y - from.y) / ZS * .5);
+    }
+    zv[i] = {key: key, to: to, anim: a, halo: a && has ? now + 1200 : 0};
+  }
+  // The board is painted once and then only moved and scaled: far lighter than a drawing of lines for every picture
+  var BMP = [];
+  function boardBmp(px) {
+    var c = document.createElement("canvas"), g = c.getContext("2d"), i; c.width = c.height = px;
+    g.translate(px / 2, px / 2); g.scale(px / FULL, px / FULL); g.lineJoin = "round";
+    function disc(r, col) { g.fillStyle = col; g.beginPath(); g.arc(0, 0, r, 0, 6.2832); g.fill(); }
+    function field(r1, r2, a, col) { var a1 = (a - 99) * Math.PI / 180, a2 = (a - 81) * Math.PI / 180; g.fillStyle = col; g.beginPath(); g.arc(0, 0, r2, a1, a2); g.arc(0, 0, r1, a2, a1, true); g.closePath(); g.fill(); }
+    disc(196, "#05080c");
+    for (i = 0; i < 20; i++) {
+      var s = i % 2 ? "#e9dfc6" : "#1b1f26", r = i % 2 ? "#1f9d55" : "#c8372d", a = i * 18, p = pt(183, a);
+      field(15.9, 99, a, s); field(107, 162, a, s); field(99, 107, a, r); field(162, 170, a, r);
+      g.fillStyle = "#cbd5e1"; g.font = '700 17px "Segoe UI", system-ui, sans-serif'; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(NUM[i], p[0], p[1] + .8);
+    }
+    disc(15.9, "#1f9d55"); disc(6.35, "#c8372d"); g.globalAlpha = .7; g.strokeStyle = "#9aa6b2"; g.lineWidth = .6;
+    [6.35, 15.9, 99, 107, 162, 170].forEach(function (q) { g.beginPath(); g.arc(0, 0, q, 0, 6.2832); g.stroke(); });
+    for (i = 0; i < 20; i++) { var q1 = pt(15.9, i * 18 + 9), q2 = pt(170, i * 18 + 9); g.beginPath(); g.moveTo(q1[0], q1[1]); g.lineTo(q2[0], q2[1]); g.stroke(); }
+    return c;
+  }
+  function zBox(i, color) { return '<canvas id="zv' + i + '" data-c="' + color + '"></canvas>'; }
+  function zDraw(i, v, now) {
+    var c = $("zv" + i); if (!c) return;
+    if (!c.z) {           // a new one: its size on the screen
+      var q = Math.min(1.5, window.devicePixelRatio || 1) * (Perf.level > 1 ? .75 : 1); c.z = 1;
+      c.width = Math.max(40, Math.round(c.clientWidth * q)); c.height = Math.round(c.width * (c.closest(".b4") ? 1 / 3 : ZH / ZW));
+    }
+    var g = c.getContext("2d"), w = c.width, h = c.height, k = w / v.s, b;
+    if (!BMP.length) BMP = [boardBmp(1100), boardBmp(420)];
+    b = BMP[FULL * k > 460 ? 0 : 1];
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.fillStyle = "#0b1017"; g.fillRect(0, 0, w, h);
+    g.drawImage(b, w / 2 - (v.x + FULL / 2) * k, h / 2 - (v.y + FULL / 2) * k, FULL * k, FULL * k);
+    if (v.dx == null) return;
+    g.setTransform(k, 0, 0, k, w / 2 + (v.dx - v.x) * k, h / 2 + (v.dy - v.y) * k); g.fillStyle = c.getAttribute("data-c");
+    var a = zv[i] && zv[i].halo ? (now - zv[i].halo) / 1300 : -1;           // a ring runs out from the dart, twice
+    if (a >= 0 && a < 2) { a = 1 - Math.pow(1 - a % 1, 2); g.globalAlpha = .85 * (1 - a); g.strokeStyle = g.fillStyle; g.lineWidth = 1.6 * (1 + 1.8 * a); g.beginPath(); g.arc(0, 0, 5 * (1 + 1.8 * a), 0, 6.2832); g.stroke(); g.globalAlpha = 1; }
+    g.beginPath(); g.arc(0, 0, 3.6, 0, 6.2832); g.fill(); g.lineWidth = 1.4; g.strokeStyle = "#fff"; g.stroke();
+  }
+  function zAll(now) { for (var i = 0; i < 4; i++) zDraw(i, zv[i] ? zAt(zv[i], now) : FULLV, now); }
+  function zBusy(z, now) { return !!z && (!!z.anim || !!z.halo && now < z.halo + 2700); }
+  function zTick(t) {
+    var now = performance.now(), more = false;
+    zRaf = requestAnimationFrame(zTick); if (!Perf.ready(t, zLast, true)) return; zLast = t;
+    for (var i = 0; i < 4; i++) {
+      var z = zv[i];
+      if (!zBusy(z, now)) continue;
+      var v = zAt(z, now);
+      if (z.anim || now > z.halo) zDraw(i, v, now);
+      if (v.done) z.anim = null;
+      more = true;
+    }
+    if (!more) { cancelAnimationFrame(zRaf); zRaf = 0; zAll(now); }
+  }
+
+  // ---------- throw for the bull ----------
+  function bullPanel(s, now) {
+    var B = s.bull, n = B.who.length, res = B.result;
+    var T = '<h2>Throw for the bull' + (B.round > 1 ? " · round " + B.round : "") +
+      ' <span class="bsub">closest to the middle starts</span></h2><div class="slots b' + n + '">';
+    for (var k = 0; k < 4; k++) {
+      if (k >= n) { zv[k] = null; continue; }
+      var p = B.who[k], d = s.turn[k], t = B.throws[k], c = HEX[p % 4];
+      var won = res && res.starter === p, again = res && res.again && res.again.indexOf(p) >= 0;
+      zSet(k, d, rendered, now);
+      var zb = '<div class="zb' + (!d ? " empty" : d.x == null ? " nospot" : "") + '">' + zBox(k, c) + "</div>";
+      var dist = !d ? (k === s.turn.length ? "throwing…" : "waits") : d.label === "Miss" ? "missed" :
+        t && t.dist != null ? (t.dist < 1 ? "dead centre" : Math.round(t.dist) + " mm away") : "";
+      T += '<div class="slot bslot' + (won ? " won" : "") + (again ? " again" : "") + (!d && k === s.turn.length ? " next" : "") +
+        (d && k === s.turn.length - 1 && s.turn.length > prevTurn ? " pop" : "") + '" data-i="' + k + '" style="--c:' + COLORS[p] + '">' +
+        '<div class="bname">' + esc(s.players[p].name) + "</div>" + zb +
+        '<div class="lab"' + (d ? "" : ' style="color:var(--line)"') + ">" + (d ? esc(d.label) : "–") + '</div><div class="pts">' + dist + "</div></div>";
+    }
+    T += '</div><div class="hintline">Tap a dart to correct it · leave the darts in until everyone has thrown</div>';
+    if (res && res.starter != null) {
+      T += '<div class="sum"><span class="hint">🎯 ' + esc(s.players[res.starter].name) + ' starts!</span></div>' +
+        '<div class="hintline">Pull the darts out and the game begins</div>';
+    } else if (res && res.again) {
+      T += '<div class="sum"><span class="warn">Tie – ' + esc(res.again.map(function (i) { return s.players[i].name; }).join(" and ")) +
+        ' throw again</span></div><div class="hintline">Pull the darts out first</div>';
+    }
+    if (!tv) {
+      T += '<div class="pick"><span>Or pick who starts:</span>' + s.players.map(function (p, i) {
+        return '<button type="button" data-start="' + i + '" style="--c:' + COLORS[i] + '">' + esc(p.name) + "</button>";
+      }).join("") + "</div>";
+    }
+    return T;
+  }
+
+  // ---------- coin flip ----------
+  var coinRaf = 0, coinHide = 0;
+  function showCoin(ev) {
+    if (!state || !state.players) return;
+    var names = state.players.map(function (p) { return p.name; }), n = names.length, win = ev.winner;
+    var box = $("coin"), face = box.querySelector(".coin"), lab = face.firstElementChild, out = box.querySelector(".coinres");
+    var H = 13 + Math.floor(Math.random() * 3) * n, s0 = ((win - H) % n + n) % n;  // half-turns; the last face is the winner
+    var dur = calm ? 600 : 2800, t0 = performance.now(), lastFace = -1;
+    cancelAnimationFrame(coinRaf); clearTimeout(coinHide);
+    out.textContent = ""; out.classList.remove("show");
+    box.classList.add("show");
+    function setFace(i) {
+      lab.textContent = names[i];
+      lab.style.fontSize = names[i].length > 8 ? "5vmin" : "7.5vmin";
+      face.style.setProperty("--c", HEX[i % 4]);
+    }
+    function step() {
+      var p = Math.min(1, (performance.now() - t0) / dur), e = 1 - Math.pow(1 - p, 3), ang = e * H * Math.PI;
+      var f = (s0 + Math.floor(ang / Math.PI + 0.5)) % n;
+      if (f !== lastFace) { setFace(f); lastFace = f; }
+      face.style.transform = "translateY(" + (-Math.sin(Math.PI * p) * 14).toFixed(2) + "vmin) scaleX(" + Math.max(.03, Math.abs(Math.cos(ang))).toFixed(3) + ")";
+      if (p < 1) { coinRaf = requestAnimationFrame(step); return; }
+      setFace(win);
+      face.style.transform = "";
+      out.textContent = names[win] + " starts!";
+      out.classList.add("show");
+      coinHide = setTimeout(function () { box.classList.remove("show"); }, 2600);
+    }
+    coinRaf = requestAnimationFrame(step);
+  }
+  $("coin").onclick = function () { if ($("coin").querySelector(".coinres.show")) $("coin").classList.remove("show"); };
 
   // ---------- cricket marks ----------
   function markSvg(n, color) {
-    var c = color, g = '<svg viewBox="0 0 40 40" fill="none" stroke="' + c + '" stroke-width="4.5" stroke-linecap="round">';
+    var g = '<svg viewBox="0 0 40 40" fill="none" stroke="' + color + '" stroke-width="4.5" stroke-linecap="round">';
     if (n >= 1) g += '<line x1="9" y1="31" x2="31" y2="9"/>';
     if (n >= 2) g += '<line x1="9" y1="9" x2="31" y2="31"/>';
     if (n >= 3) g += '<circle cx="20" cy="20" r="17"/>';
@@ -282,33 +525,61 @@
     }).join("") + "</div>";
   }
 
+  // at program start: first a picture of the empty board, then play
+  var stTimer = 0;
+  function stPic() { $("stCam").src = "/api/frame.jpg?" + Date.now(); }
+  $("stCam").onload = $("stCam").onerror = function () { clearTimeout(stTimer); if ($("startup").classList.contains("show")) stTimer = setTimeout(stPic, 600); };     // (the next one when this one is here)
+  function startup(st) {
+    var el = $("startup"), on = !!st.start;
+    if (on !== el.classList.contains("show")) {
+      el.classList.toggle("show", on); clearTimeout(stTimer);
+      if (on) { stPic(); if (!tv) $("stTake").focus(); } else $("stCam").removeAttribute("src");
+    }
+    if (!on) return;
+    var no = st.camera === false;
+    $("stText").className = no || st.dark ? "warn" : "";
+    $("stText").textContent = no ? "No camera picture. Check the cable." : st.dark ? "It is too dark. Turn on the light at the board." : "Turn on the light and take out all the darts.";
+    $("stTake").disabled = no || !!st.dark; $("stKeep").style.display = st.last ? "" : "none";
+  }
+
+  var statusHtml = "";
   function updateStatus(st) {
-    st = st || {};
+    st = st || {}; startup(st);
+    debug = !!st.debug; document.body.classList.toggle("debug", debug);
+    clock = st.clock || 0; var tc = $("tclock"); if (tc) tc.textContent = D.boards.time(clock);
     var dot = !st.ready || st.camera === false ? "" : (st.still ? "ok" : "wait");
-    $("status").innerHTML = '<span class="dot ' + dot + '"></span>' +
-      (st.camera === false ? "No camera picture – check the cable" : st.calibrated === false ? "Not calibrated – press Calibrate" : !st.ready ? "Reference picture missing (empty board)" : st.clear ? "Remove the darts from the board to start" : (st.still ? "Ready" : "Waiting…") + (st.fps ? " · " + st.fps + " fps" : ""));
+    var h = '<span class="dot ' + dot + '"></span>' +
+      (st.camera === false ? "No camera picture – check the cable" : st.calibrated === false ? '<a href="/calibrate">Not calibrated yet: calibrate now</a>' : !st.ready ? "Reference picture missing (empty board)" : st.clear ? "Remove the darts from the board to start" : (st.still ? "Ready" : "Waiting…") + (st.fps ? " · " + st.fps + " fps" : ""));
+    if (h !== statusHtml) $("status").innerHTML = statusHtml = h;      // (rewriting it all the time would swallow a tap on the link)
   }
 
   // ---------- render ----------
   function render(s) {
-    var n = s.players.length, cur = s.cur, cricket = s.mode === "cricket";
-    $("mode").textContent = cricket ? "Cricket" : s.mode;
+    var n = s.players.length, cur = s.cur, cricket = s.mode === "cricket", sp = s.special;
+    if (gameId !== null && gameId !== s.game_id) { menu.close(); autoShown = false; }      // a game was started (perhaps on another screen)
+    gameId = s.game_id;
+    if (editTurn !== turnId(s)) closeEdit();         // (that turn is over: the correction must not land in the next one)
+    var pg = games.party(s, $("left"));
+    document.body.classList.toggle("omega", !!sp && (sp.kind === "overload" || !!pg));
+    document.body.classList.toggle("over", !!s.finished);
+    $("mode").textContent = NAMES[s.mode] || s.mode;
     $("phone").textContent = s.url && !tv ? "Phone / TV: " + s.url.replace("http://", "") : "";
-    if (!s.started && !tv && !dismissed && !autoShown) { autoShown = true; if (s.players.length > 1) setup.count = s.players.length; openSetup(); }
-    $("rule").textContent = !s.started ? "Game not started – open the page on a PC/phone and press New game" : cricket ? "15–20 and Bull · close with 3 marks" : (s.double_out ? "Double out" : "Straight out");
-
+    if (!s.started && !tv && !autoShown) { autoShown = true; menu.open(false); }
+    $("rule").textContent = !s.started ? "Choose a game on the PC or a phone" : games.rule(s) || (cricket ? "15–20 and Bull · close with 3 marks" :
+      NAMES[s.mode] ? "" : s.double_out ? "Double out" : "Straight out");
 
     var L = "";
-    if (!cricket) {
+    if (sp) L = pg ? "" : games.left(s);
+    else if (!cricket) {
       L += '<div class="cards n' + n + '">';
       s.players.forEach(function (p, i) {
         var tag = "";
-        if (s.finished && s.winner === i) tag = '<span class="tag">WINNER</span>';
-        else if (p.active && s.bust) tag = '<span class="tag bust">NO SCORE</span>';
-        else if (p.active) tag = '<span class="tag">THROWING</span>';
+        if (s.finished && s.winner === i) tag = '<span class="tag">Winner</span>';
+        else if (p.active && s.bust) tag = '<span class="tag bust">No score</span>';
+        else if (p.active) tag = '<span class="tag">Throwing</span>';
         var chips = "";
         if (p.last) {
-          if (p.last.bust) chips = '<span class="chip bust">NO SCORE</span>';
+          if (p.last.bust) chips = '<span class="chip bust">No score</span>';
           p.last.darts.forEach(function (d) { chips += '<span class="chip">' + esc(d) + "</span>"; });
         }
         L += '<div class="card' + (p.active ? " active" : "") + '" style="--c:' + COLORS[i] + '">' + tag +
@@ -320,8 +591,7 @@
       });
       L += "</div>";
     } else {
-      var cols = "1fr " + s.players.map(function () { return "1fr"; }).join(" ");
-      var mid = Math.floor(n / 2);
+      var cols = "repeat(" + (n + 1) + ", minmax(0, 1fr))";
       L += '<div class="cricket" style="grid-template-rows: 1.5fr repeat(7, 1fr);">';
       L += '<div class="row head" style="grid-template-columns:' + cols + '"><div></div>' +
         s.players.map(function (p, i) {
@@ -338,28 +608,52 @@
     if (s.finished && s.winner_name) { 
       if (wb.getAttribute("data-w") !== String(s.winner_name) + s.event.id) {
         wb.setAttribute("data-w", String(s.winner_name) + s.event.id);
-        wb.innerHTML = "🏆 " + esc(s.winner_name) + " wins!" +
-          '<div class="btns"><button class="primary" id="wAgain">Play again (next player starts)</button><button id="wMenu">Back to start</button></div>';
+        wb.innerHTML = (sp && (sp.end_text || sp.won === false) ? (sp.won ? "🏆 " : "") + esc(sp.end_text || "Game over") : "🏆 " + esc(s.winner_name) + (s.winners.length > 1 ? " are tied!" : " wins!")) + (sp && sp.kind === "overload" ? "<small>" + games.fmt(Math.max.apply(null, s.players.map(function (p) { return p.score; }))) + " points</small>" : "") +
+          '<div class="btns"><button class="primary" id="wAgain">Play again' + (n > 1 ? " (next player starts)" : "") + '</button><button id="wMenu">Menu</button></div>';
         $("wAgain").onclick = function () { act({type: "rematch"}); };
-        $("wMenu").onclick = openSetup;
+        $("wMenu").onclick = openMenu;
       }
-      wb.classList.add("show"); }
+      wb.classList.toggle("lost", !!sp && sp.won === false); wb.classList.add("show"); }
     else { wb.classList.remove("show"); wb.removeAttribute("data-w"); }
-    $("left").innerHTML = L;
+    // the game is over: the 10 best next to the result, or over the picture of a party game once its end has been seen
+    var best = s.finished && s.leaderboard && !(sp && sp.kind === "overload"), top10 = $("left").querySelector(".lbox");
+    $("left").classList.toggle("best", !!best && !pg);
+    if (!pg) $("left").innerHTML = L + (best ? D.boards.ended(s) : "");
+    else if (best && !top10) { top10 = document.createElement("div"); $("left").appendChild(top10); top10.outerHTML = D.boards.ended(s); }
+    else if (top10) { if (!best) $("left").removeChild(top10); else if (last10 !== s.event.id) top10.outerHTML = D.boards.ended(s); }
+    last10 = s.event.id;
 
     // current turn
     var who = s.players[cur] ? s.players[cur].name : "";
-    var T = '<h2 style="--c:' + COLORS[cur] + '">' + (s.finished ? "Game over" : "Turn: <b>" + esc(who) + "</b>") + '</h2><div class="slots" style="--c:' + COLORS[cur] + '">';
+    var now = performance.now(), anim = false, T;
+    if (s.bull) {
+      T = bullPanel(s, now);
+      for (var b = 0; b < s.turn.length; b++) if (zBusy(zv[b], now)) anim = true;
+    } else if (sp && games.idle(s)) {       // nobody can throw yet
+      T = games.idle(s); zv = [null, null, null, null];
+    } else {
+    T = '<h2 style="--c:' + COLORS[cur] + '">' + (s.finished ? "Game over" : "Turn: <b>" + esc(who) + "</b>") + '</h2><div class="slots" style="--c:' + COLORS[cur] + '">';
+    zv[3] = null;
+    var add = s.finished || s.complete ? -1 : s.turn.length;     // the next free place
     for (var i = 0; i < 3; i++) {
       var d = s.turn[i];
-      T += d ? '<div class="slot' + (i === s.turn.length - 1 && s.turn.length > prevTurn ? " pop" : "") + '" data-i="' + i + '"><div class="lab">' + esc(d.label) + '</div><div class="pts">' + d.pts + " pts</div></div>"
-             : '<div class="slot' + (i === s.turn.length && !s.finished ? " next" : "") + '" data-i="' + i + '"><div class="lab" style="color:var(--line)">–</div><div class="pts">' + (i === s.turn.length && !s.finished ? "tap to add" : "dart " + (i + 1)) + "</div></div>";
+      zSet(i, d, rendered, now);
+      var zb = '<div class="zb' + (!d ? " empty" : d.x == null ? " nospot" : "") + '">' + zBox(i, HEX[cur % 4]) + "</div>";
+      if (d && zBusy(zv[i], now)) anim = true;
+      T += d ? '<div class="slot' + (i === s.turn.length - 1 && s.turn.length > prevTurn ? " pop" : "") + '" data-i="' + i + '">' + zb + '<div class="lab">' + esc(d.label) + '</div><div class="pts">' + (sp ? games.slot(s, i) : d.pts + " pts") + "</div></div>"
+             : '<div class="slot' + (i === add ? " next" : "") + '" data-i="' + i + '">' + zb + '<div class="lab" style="color:var(--line)">–</div><div class="pts">' + (i === add ? "tap to add" : "dart " + (i + 1)) + "</div></div>";
     }
     T += '</div><div class="hintline">Tap a dart to correct it</div>';
-    if (s.finished) {
+    if (sp) {
+      T += games.sum(s) + (s.complete && !s.finished ? '<div class="sum"><span class="hint">Remove the darts</span></div>' : "");
+    } else if (s.finished) {
       T += '<div class="sum"><span>Winner</span><b>' + esc(s.players[s.winner].name) + "</b></div>";
     } else if (s.bust) {
       T += '<div class="sum"><span class="warn">NO SCORE – score unchanged</span><b>' + s.turn_total + "</b></div>";
+      // a bust changes nothing for the score, so a wrongly counted dart is easily left as it is: one tap
+      // confirms the darts (they are then trusted when the detection is tested on these pictures)
+      if (s.turn.length && debug) T += s.confirmed ? '<div class="ask done">✓ Thanks – counted right</div>'
+        : '<div class="ask"><b>Was it counted right?</b><button type="button" id="bConfirm">Yes</button><span>If not: tap the wrong dart above</span></div>';
     } else {
       var txt = cricket ? "Points this turn" : "Total this turn";
       var val = cricket ? s.players[cur].score - s.players[cur].committed : s.turn_total;
@@ -367,49 +661,60 @@
       if (!cricket && s.turn.length) T += '<div class="sum"><span>Left</span><b class="num">' + s.players[cur].score + "</b></div>";
       if (s.complete) T += '<div class="sum"><span class="hint">Remove the darts</span><span></span></div>';
     }
-    if (!cricket && s.checkout && s.checkout.ways && s.checkout.ways.length) {
+    if (!cricket && !sp && s.checkout && s.checkout.ways && s.checkout.ways.length) {
       T += '<div class="checkout"><h3>' + esc(s.checkout.who) + ' can finish with</h3><div class="ways">' +
         s.checkout.ways.map(coChips).join("") + "</div></div>";
     }
-    $("turn").innerHTML = T;
-    $("boardbox").innerHTML = boardSvg(s.turn, cur);
+    }
+    rendered = true;
+    $("turn").innerHTML = T; zAll(now);
+    if (anim && !zRaf) zRaf = requestAnimationFrame(zTick);
+    var over = sp && (sp.kind === "overload" || games.own(s));      // (these show the board themselves)
+    $("side").innerHTML = sp ? games.side(s) : "";
+    $("boardbox").style.display = over ? "none" : "";
+    $("boardbox").innerHTML = over ? "" : boardSvg(s.turn, cur, s.bull && s.bull.who, sp && games.overlay(s));
     prevTurn = s.turn.length;
+    if (!menu.isOpen()) games.after(s);
+    Sound.caller(s);
   }
 
   function flash(ev) {
     var f = $("flash"), span = f.firstElementChild;
-    var colors = {win: "#4ade80", "180": "#fbbf24", ton: "#38bdf8", bust: "#f87171", big: "#38bdf8", start: "#fbbf24"};
+    var colors = {win: "#4ade80", lose: "#f87171", "180": "#fbbf24", ton: "#38bdf8", bust: "#f87171", big: "#38bdf8", start: "#fbbf24"};
     span.style.color = colors[ev.kind] || "#fff";
     span.innerHTML = esc(ev.text || "") + '<div style="font-size:.28em;font-weight:600;color:#fff;margin-top:.2em">' + esc(ev.who || "") + "</div>";
     f.classList.remove("show"); void f.offsetWidth; f.classList.add("show");
   }
 
+  var asked = 0, got = 0;
   function poll() {
-    var x = new XMLHttpRequest();
+    var x = new XMLHttpRequest(), no = ++asked;
     x.open("GET", "/api/state?_=" + Date.now());
     x.timeout = 2000;
     x.onload = function () {
-      offline = 0; $("conn").classList.remove("show");
+      if (no < got) return;           // (a newer answer was faster)
+      got = no; offline = 0; $("conn").classList.remove("show");
       try {
         var raw = x.responseText, d = JSON.parse(raw);
         updateStatus(d.status);
-        var st = d.status; delete d.status;           // fps / still change all the time: do not redraw for those
+        delete d.status;           // fps / still change all the time: do not redraw for those
         var key = JSON.stringify(d);
         if (key !== last) {
           last = key; state = d; render(d);
           var ev = d.event;
           if (lastEvent === null) lastEvent = ev.id;
-          else if (ev.id !== lastEvent) { lastEvent = ev.id; if (ev.kind) { flash(ev); } }
+          else if (ev.id !== lastEvent) { lastEvent = ev.id; if (ev.kind === "coin") showCoin(ev); else if (ev.kind && ev.text) { flash(ev); if (ev.kind === "win") FX.confetti(); } }
         }
       } catch (e) { if (window.console) console.error(e && e.stack || e); }
     };
     x.onerror = x.ontimeout = function () { if (++offline > 3) $("conn").classList.add("show"); };
     x.send();
   }
-  setInterval(poll, 300); poll();
 
   // ---------- fix a dart by hand ----------
-  var editIdx = 0, editMult = 1;
+  var editIdx = 0, editMult = 1, editTurn = null;
+  function turnId(s) { return s.game_id + "/" + (s.bull ? "bull " + s.bull.round : s.players.reduce(function (n, p) { return n + p.turns; }, 0)); }
+  function closeEdit() { $("edit").classList.remove("show"); }
   function drawPad() {
     var b = "";
     for (var n = 1; n <= 20; n++) b += '<button data-n="' + n + '">' + n + "</button>";
@@ -418,7 +723,7 @@
   }
   drawPad();
   function openEdit(i) {
-    editIdx = i; editMult = 1;
+    editIdx = i; editMult = 1; editTurn = turnId(state);
     Array.prototype.forEach.call($("multSeg").children, function (c) { c.classList.toggle("on", c.getAttribute("data-v") === "1"); });
     var has = state && i < state.turn.length;
     $("editTitle").textContent = (has ? "Edit dart " : "Add dart ") + (i + 1) + (has ? " (was " + state.turn[i].label + ")" : "");
@@ -426,10 +731,13 @@
     $("edit").classList.add("show");
   }
   $("turn").onclick = function (e) {
+    if (e.target.id === "bConfirm") { act({type: "confirm"}); e.target.disabled = true; return; }
+    var pk = e.target.closest("[data-start]");
+    if (pk) { act({type: "starter", index: +pk.getAttribute("data-start")}); return; }
     var el = e.target.closest(".slot"); if (!el || !state) return;
     var i = +el.getAttribute("data-i");
     if (i > state.turn.length) return;       // only existing darts or the next free place
-    if (state.finished && i >= state.turn.length) return;
+    if ((state.finished || state.complete) && i >= state.turn.length) return;
     openEdit(i);
   };
   $("multSeg").onclick = function (e) {
@@ -445,10 +753,10 @@
     else if (n === 25) label = editMult === 1 ? "25" : "Bull 50";
     else label = (editMult === 3 ? "T" : editMult === 2 ? "D" : "") + n;
     act({type: "set", index: editIdx, label: label});
-    $("edit").classList.remove("show");
+    closeEdit();
   };
-  $("eCancel").onclick = function () { $("edit").classList.remove("show"); };
-  $("eRemove").onclick = function () { act({type: "undo"}); $("edit").classList.remove("show"); };
+  $("eCancel").onclick = closeEdit;
+  $("eRemove").onclick = function () { if (editIdx === state.turn.length - 1) act({type: "undo"}); closeEdit(); };
 
   function act(a) {
     var x = new XMLHttpRequest();
@@ -459,44 +767,44 @@
   $("bUndo").onclick = function () { act({type: "undo"}); };
   $("bMiss").onclick = function () { act({type: "miss"}); };
   $("bNext").onclick = function () { act({type: "next"}); };
+  $("bSnap").onclick = function () {
+    act({type: "snap", note: $("note").value});
+    $("note").value = "";
+    var t = $("toast"); t.classList.add("show"); setTimeout(function () { t.classList.remove("show"); }, 1800);
+  };
+  $("stTake").onclick = function () { act({type: "reference"}); };
+  $("stKeep").onclick = function () { act({type: "keep_reference"}); };
   $("bRef").onclick = function () { if (confirm("Is the board completely empty (no darts)?")) act({type: "reference"}); };
 
-  // ---------- setup dialog ----------
-  var setup = {mode: "501", out: 1, count: 2, names: ["", "", "", ""]};
-  try { var sv = JSON.parse(localStorage.getItem("dartSetup") || "null"); if (sv) { setup.names = sv.names || setup.names; setup.count = sv.count || 2; setup.mode = sv.mode || "501"; setup.out = sv.out == null ? 1 : sv.out; } } catch (e) {}
-  function seg(id, key, cb) {
-    var el = $(id);
-    el.onclick = function (e) {
-      var b = e.target.closest("button"); if (!b) return;
-      Array.prototype.forEach.call(el.children, function (c) { c.classList.toggle("on", c === b); });
-      setup[key] = b.getAttribute("data-v"); if (cb) cb();
-    };
+  // ---------- menu, settings ----------
+  var D = {esc: esc, HEX: HEX, COLORS: COLORS, NUM: NUM, arc: arc, boardSvg: boardSvg, coChips: coChips, act: act,
+    closed: function () { if (state && state.game_id === gameId) render(state); }};      // (behind the menu nothing has a size)
+  D.boards = Boards(D); D.clock = function () { return clock; }; games = Games(D); menu = Menu(D);
+  function openMenu() { menu.open(state && state.started); }
+  $("bNew").onclick = openMenu;
+  function closeSettings() { $("settings").classList.remove("show"); }
+  $("bSet").onclick = function () { $("settings").classList.add("show"); };
+  $("sClose").onclick = closeSettings;
+  $("settings").onclick = function (e) { if (e.target === $("settings")) closeSettings(); };
+  Sound.watch(function () {
+    var ok = Sound.ready(), b = $("sound");
+    b.style.display = Sound.any() ? "" : "none";
+    b.className = ok ? "" : "off"; b.textContent = ok ? "Sound on" : Sound.isOn() ? "Press to hear sound" : "Turn on sound";
+    $("sSound").textContent = Sound.isOn() ? "On" : "Off"; $("sSound").className = Sound.isOn() ? "primary" : "";
+  });
+  $("sound").onclick = $("sSound").onclick = function () { Sound.toggle(); };
+  function setCalm(on) {
+    FX.calm = on; document.body.classList.toggle("calm", on);
+    $("sCalm").textContent = on ? "On" : "Off"; $("sCalm").className = on ? "primary" : "";
   }
-  function drawNames() {
-    var h = "";
-    for (var i = 0; i < +setup.count; i++)
-      h += '<div class="row"><i style="background:' + HEX[i] + '"></i><input maxlength="14" placeholder="Player ' + (i + 1) + '" value="' + esc(setup.names[i] || "") + '" data-i="' + i + '"></div>';
-    $("names").innerHTML = h;
+  try { setCalm(localStorage.getItem("dartCalm") ? localStorage.getItem("dartCalm") === "1" : FX.calm); } catch (e) { setCalm(FX.calm); }
+  $("sCalm").onclick = function () { setCalm(!FX.calm); try { localStorage.setItem("dartCalm", FX.calm ? "1" : "0"); } catch (e) {} };
+  function perfText() {
+    $("sPerf").textContent = {auto: "Automatic", light: "Light", full: "Full"}[Perf.mode];
+    $("sPerfNow").textContent = "On this screen now: " + ["full", "a bit lighter", "light", "lightest"][Perf.level] + ". Choose light if it stutters";
   }
-  $("names").oninput = function (e) { setup.names[+e.target.getAttribute("data-i")] = e.target.value; };
-  seg("modeSeg", "mode", function () { $("doBox").style.display = setup.mode === "cricket" ? "none" : ""; });
-  seg("doSeg", "out"); seg("cntSeg", "count", drawNames);
-  function syncSeg() {
-    [["cntSeg", "count"], ["modeSeg", "mode"], ["doSeg", "out"]].forEach(function (p) {
-      Array.prototype.forEach.call($(p[0]).children, function (c) { c.classList.toggle("on", c.getAttribute("data-v") === String(setup[p[1]])); });
-    });
-    $("doBox").style.display = setup.mode === "cricket" ? "none" : "";
-  }
-  function openSetup() { syncSeg(); drawNames(); $("setup").classList.add("show"); }
-  $("bNew").onclick = openSetup;
-  $("sCancel").onclick = function () { dismissed = true; $("setup").classList.remove("show"); };
-  $("sGo").onclick = function () {
-    var names = [];
-    for (var i = 0; i < +setup.count; i++) names.push((setup.names[i] || "").trim() || "Player " + (i + 1));
-    try { localStorage.setItem("dartSetup", JSON.stringify({names: setup.names, count: +setup.count, mode: setup.mode, out: +setup.out})); } catch (e) {}
-    act({type: "new", mode: setup.mode, double_out: String(setup.out) === "1", names: names});
-    $("setup").classList.remove("show");
-  };
+  Perf.changed = perfText; perfText();
+  $("sPerf").onclick = function () { Perf.choose({auto: "light", light: "full", full: "auto"}[Perf.mode]); };
   function toggleFull() {
     if (window.pywebview && window.pywebview.api) window.pywebview.api.toggle_fullscreen();    // the Windows app
     else if (document.fullscreenElement) document.exitFullscreen();
@@ -504,13 +812,15 @@
   }
   $("bFull").onclick = toggleFull;
   document.addEventListener("keydown", function (e) {
-    if (e.target.tagName === "INPUT" || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.target.tagName === "INPUT" || e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
     if (e.key === "f" || e.key === "F") toggleFull();
+    if (menu.isOpen() || document.querySelector(".overlay.show, #startup.show")) return;
+    if (e.key === "s" && debug) $("bSnap").onclick();
     if (e.key === "u") act({type: "undo"});
     if (e.key === "m") act({type: "miss"});
     if (e.key === "n") act({type: "next"});
   });
-  drawNames();
+  setInterval(poll, 300); poll();
 })();
 </script>
 </body>

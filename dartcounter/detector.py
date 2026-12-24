@@ -8,7 +8,6 @@ from .board import R_DOUBLE_OUT, RingMap, board_point, score_from_board
 from .config import GLUE, K5, K7, K9, LONE_AREA, LONE_EXTENT, NARROW, R_SEARCH, SAME_DART
 
 
-# ---- detection -------------------------------------------------------------
 class DartDetector:
     """Finds darts by comparing the picture with a picture of the empty board.
 
@@ -17,19 +16,37 @@ class DartDetector:
     Darts that stick in the black ring around the board are found too (they score 0).
     """
 
-    def __init__(self, H, shape, thr=40, min_frag=25, min_area=120, min_extent=40):
+    # Settings, in pixels of the normal-size picture (1280 wide). Most were found by replaying the ~480 recorded turns (tune/).
+    thr = 40              # grey levels: a pixel that differs this much from the empty board may be a dart
+    min_frag = 25         # area of the smallest piece that counts
+    min_area = 120        # area of the smallest whole dart
+    min_extent = 40       # a dart is at least this long
+    max_area = 7000       # larger than this is a hand or an arm
+    wide_thr = 28         # a silver barrel on a white wedge differs less than `thr` from the board: pixels this close
+    wide_reach = 4        # ... beside the dart count for its axis if they differ by wide_thr
+    thin_width = 6        # a mask this thin at its end is the steel point itself
+    min_point = 13        # shortest steel point beyond the silver barrel
+    point_reach = 10      # the steel point may show up this far beyond barrel end + min_point
+    # where the point enters the board lies a little before the end of what the camera sees of it (the point's shadow
+    # and the blur of its end): measured on ~500 corrected darts, on the turns that were held back alike
+    score_back = 2.0      # the scored point lies this far back from the end that is seen
+    back_hidden = 0.0     # ... but not where the dart goes behind a counted dart right below its visible end
+    trace_back = 2.5      # ... and this far from the end that _trace_full found
+    # the grey steel point on a red/green ring has about the grey of the ring, so the picture difference loses it
+    # there; but the ring is strongly coloured and the point is not: where the colour (saturation) drops by this much
+    # inside a ring, the point is there (a shadow keeps the colour, so it does not count)
+    sat_drop = 50
+    follow_gap = 5        # rows without the point that _follow_point bridges (its dilation joins 4 px)
+    tip_reach = 6.0       # a point that is not joined to the mask ends at most this far beyond the tip estimate
+    max_apart = 5.0       # the point's end in the full-size picture lies closer than this to the one in the normal-size picture
+    trace_dark = 11       # _trace_full: grey levels the point is at least brighter than a black field ...
+    trace_light = 30      # ... darker than a white field ...
+    trace_mid = 17        # ... or different from anything in between (red, green)
+    trace_gap = 5         # full-size pixels without the point that are bridged (a wire in front of it)
+    trace_run = 5         # ... if the line goes on for at least this long after it
+
+    def __init__(self, H, shape):
         self.H = H
-        self.thr = thr
-        self.min_frag = min_frag      # smallest piece that counts
-        self.min_area = min_area      # smallest whole dart
-        self.min_extent = min_extent  # a dart is at least this long (pixels)
-        self.wide_thr = 28            # a silver barrel on a white wedge differs less than `thr` from the board:
-        self.wide_reach = 4           # pixels beside the mask that count for the axis if they differ this much
-        self._wides = []              # (raw picture, weak difference mask) of the last looks
-        self._wide = None
-        self.thin_width = 6           # a mask this thin (pixels) at its end is the steel point itself
-        self.min_point = 13           # shortest steel point beyond the silver barrel (pixels)
-        self.max_area = 7000          # larger than this is a hand or an arm
         Hinv = np.linalg.inv(H)
 
         def region(radius):
@@ -47,37 +64,20 @@ class DartDetector:
         self.x1, self.y1 = min(shape[1], x + w), min(shape[0], y + h)
         self.roi = roi[self.y0:self.y1, self.x0:self.x1] > 0
         self.board = board[self.y0:self.y1, self.x0:self.x1] > 0
-        self.ref = None
-        self.ref_full = None      # the empty board at full camera resolution (for the tip refinement)
         self.src_w = shape[1]
-        self._gain = 1.0
-        self._tipmap = None       # the raw picture difference (0/255) that find() / refine() is looking at
-        self.point_reach = 10     # the steel point may show up this far (pixels) beyond barrel end + min_point
         self.rings = None         # where the treble and double rings really are (measured on the empty board)
-        self.use_rings = True
-        self.score_back = 2.0     # pixels: the scored point lies this far back from the end of the steel point seen
-        self.back_unseen = 2.0    # pixels back when the point itself was not seen
-        self.back_hidden = 0.0    # ... and when the dart goes behind a counted dart right below its visible end
-        # the grey steel point on a red/green ring has about the grey of the ring, so the picture difference loses
-        # it there; but the ring is strongly coloured and the point is not: where the colour (saturation) drops by
-        # this much inside a ring, the point is there (a shadow keeps the colour, so it does not count)
-        self.sat_drop = 50        # 0: off
-        self.whole_w = 0.0        # weight of the whole-dart line (flight middle -> barrel middle) in the axis
-        self.whole_min = 90.0     # ... only for a dart this long (px) in the picture
-        self.whole_maxdeg = 12.0  # ... and when it is within this many degrees of the barrel axis
-        self.follow_from_tip = True  # follow the point from the tip estimate too (not only from the mask)
-        self.tip_reach = 6.0      # ... but such a point (not joined to the mask) ends at most this far beyond the estimate
-        self.follow_gap = 5       # rows without the point that _follow_point bridges (its dilation joins 4 px)
-        self.full_follow = True   # follow the steel point in the full camera picture too (see _follow_full)
-        self.score_back_full = 2.0
-        self.full_blur = 9        # blur (full-size pixels) for _follow_full: a lighter blur sees the wires move
-        self.ref_full_g = None    # the empty board at full size, blurred like that (for _follow_full)
-        self.ref_sat_full = None
-        self._full = None         # the current picture at full size (set by the scorer)
-        self.ref_sat = None       # saturation of the empty board inside the coloured rings (else 0)
-        self._satpt = None        # where the last picture lost the rings' colour (bool, cropped)
+        self.ref = None           # the empty board (cropped, grey)
+        self.ref_sat = None       # its colour strength inside the red and green rings (else 0)
+        self.full = None          # the current picture at full camera size (set by the scorer), and of the empty board:
+        self.ref_full = self.ref_full_sat = None                         # for refine and _follow_full
+        self.ref_cut = self.ref_trace = self.ref_trace_sat = None        # for _trace_full
+        self._gain = 1.0          # what the brightness of the current picture is multiplied with
+        self._satpt = None        # where the current picture lost the rings' colour
+        self._wides = []          # (raw picture, weak difference mask) of the last looks
+        self._wide = self._tipmap = None      # the weak and the strong difference that _make_dart is looking at
 
-    def _crop(self, frame):
+    def crop(self, frame):
+        """The part of the picture around the board, in grey, a little blurred."""
         g = cv2.cvtColor(frame[self.y0:self.y1, self.x0:self.x1], cv2.COLOR_BGR2GRAY)
         return cv2.GaussianBlur(g, (5, 5), 0).astype(np.float32)
 
@@ -86,7 +86,7 @@ class DartDetector:
 
     @staticmethod
     def _ring_sat(img, k):
-        """Saturation of the empty board inside the red and green rings, 0 elsewhere: bright and coloured
+        """Colour strength (saturation) of the empty board inside the red and green rings, 0 elsewhere: bright and coloured
         (dark pixels of the black wedges and wires have a random saturation), not the ring edges."""
         hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
         s = hsv[:, :, 1].astype(np.int16)
@@ -94,41 +94,37 @@ class DartDetector:
         return np.where(ring, s, 0).astype(np.int16)
 
     def set_empty(self, frame, full=None):
-        self.ref = self._crop(frame)
-        self.ref_sat = self.ref_sat_full = self.ref_full_g = None
-        if self.sat_drop > 0:
-            self.ref_sat = self._ring_sat(frame[self.y0:self.y1, self.x0:self.x1], 1)
+        self.ref = self.crop(frame)
+        self.ref_sat = self._ring_sat(frame[self.y0:self.y1, self.x0:self.x1], 1)
         self.ref_full = None
         if full is not None and full.shape[1] >= 1.5 * frame.shape[1]:
             g = cv2.cvtColor(full, cv2.COLOR_BGR2GRAY)
             self.ref_full = cv2.GaussianBlur(g, (9, 9), 0).astype(np.float32)
-            if self.full_follow:
-                k = int(self.full_blur) | 1
-                self.ref_full_g = self.ref_full if k == 9 else cv2.GaussianBlur(g, (k, k), 0).astype(np.float32)
-                if self.sat_drop > 0:
-                    self.ref_sat_full = self._ring_sat(full, 2)
-        if self.use_rings:
-            big = full is not None and full.shape[1] >= 1.5 * frame.shape[1]
-            rm = RingMap(self.H, full if big else frame, self.src_w)
-            if rm.ok or self.rings is None:
-                self.rings = rm
+            self.ref_full_sat = self._ring_sat(full, 2)
+            self.ref_cut = full
+            self.ref_trace = cv2.GaussianBlur(g, (5, 5), 0).astype(np.float32)
+            self.ref_trace_sat = cv2.GaussianBlur(cv2.cvtColor(full, cv2.COLOR_BGR2HSV)[:, :, 1], (5, 5), 0).astype(np.float32)
+        rings = RingMap(self.H, frame if self.ref_full is None else full, self.src_w)
+        if rings.ok or self.rings is None:
+            self.rings = rings
+
+    def _has_full(self):
+        """Is there a full-size picture of this moment and of the empty board?"""
+        return self.full is not None and self.ref_full is not None and self.full.shape[:2] == self.ref_full.shape
 
     def look(self, frame, base=None):
         """The difference from the empty board (or from `base`, an earlier cropped picture,
         which shows only what is new), as a 0/255 picture."""
         ref = self.ref if base is None else base
-        cur = self._crop(frame)
+        cur = self.crop(frame)
         gain = float(np.median(ref[self.board])) / max(1.0, float(np.median(cur[self.board])))
         if base is None:
             self._gain = gain
-        cur = np.clip(cur * gain, 0, 255)  # cancels slow brightness changes
-        self._diff = np.abs(cur - ref)
-        raw = ((self._diff > self.thr) & self.roi).astype(np.uint8) * 255
-        self._wides = (self._wides + [(raw, (self._diff > self.wide_thr) & self.roi)])[-4:]
-        if self.ref_sat is not None and self.sat_drop > 0:
             self._satpt = (self.ref_sat - self._sat(frame)) > self.sat_drop
-        else:
-            self._satpt = None
+        cur = np.clip(cur * gain, 0, 255)  # cancels slow brightness changes
+        diff = np.abs(cur - ref)
+        raw = ((diff > self.thr) & self.roi).astype(np.uint8) * 255
+        self._wides = (self._wides + [(raw, (diff > self.wide_thr) & self.roi)])[-4:]
         return raw
 
     def find(self, raw, known=None):
@@ -196,27 +192,34 @@ class DartDetector:
                     break
         # a lone short upright piece with the size of a barrel (a dart whose flight is lost in
         # the dark ring around the board) still counts, if it is not just a sliver
-        old = (self.min_area, self.min_extent)
-        try:
-            self.min_area, self.min_extent = LONE_AREA, LONE_EXTENT
-            for sel in weak:
-                r = self._make_dart(sel)
-                if not isinstance(r, dict) or r["area"] < LONE_AREA:
-                    continue
-                tx, ty = r["tip"]
-                host = None   # a dart found above it on the same line: this is its barrel
-                for d in darts:
-                    if 0 < ty - d["tip"][1] < 90 and abs(tx - d["tip"][0]) < 30:
-                        host = d
-                if host is not None:
-                    host["tip"] = r["tip"]
-                    host["mask"] = host["mask"] | r["mask"]
-                    host["area"] += r["area"]
-                elif not any(math.hypot(tx - d["tip"][0], ty - d["tip"][1]) < 2 * SAME_DART for d in darts):
-                    darts.append(r)
-        finally:
-            self.min_area, self.min_extent = old
+        for sel in weak:
+            r = self._make_dart(sel, limits=(LONE_AREA, LONE_EXTENT))
+            if not isinstance(r, dict):
+                continue
+            tx, ty = r["tip"]
+            host = None   # a dart found above it on the same line: this is its barrel
+            for d in darts:
+                if 0 < ty - d["tip"][1] < 90 and abs(tx - d["tip"][0]) < 30:
+                    host = d
+            if host is not None:
+                host.update({k: r[k] for k in ("tip", "dir", "end")})
+                host["mask"] = host["mask"] | r["mask"]
+                host["area"] += r["area"]
+            elif not any(math.hypot(tx - d["tip"][0], ty - d["tip"][1]) < 2 * SAME_DART for d in darts):
+                darts.append(r)
         return darts
+
+    def relaxed_dart(self, sel, tipmap=None):
+        """One dart from pixels that are known to belong to a dart, however few they are; None if there is no line in them.
+        `tipmap`: look for its steel point in this difference picture (else in that of the last find)."""
+        old = self._tipmap, self._wide
+        if tipmap is not None:
+            self._tipmap, self._wide = tipmap, None
+        try:
+            r = self._make_dart(sel, depth=1, limits=(40, 20))
+        finally:
+            self._tipmap, self._wide = old
+        return r if isinstance(r, dict) else None
 
     def _split_narrow(self, sel):
         """A cluster that is too wide for one dart: glue its pieces only along the dart direction
@@ -233,13 +236,15 @@ class DartDetector:
                 out.extend(r.pop("more", []))
         return out
 
-    def _make_dart(self, sel, depth=0, sc=1.0, off=None):
+    def _make_dart(self, sel, depth=0, sc=1.0, off=None, limits=None):
         """dict for a dart, None for rubbish, 'weak' if too short/lying (may join another piece).
         The axis is fitted on the lower, thin part (the barrel) only, so flights, shadows and
         a neighbouring dart do not tilt it. A merged cluster gives its lowest dart first; the
-        rest is then examined once more for a second dart."""
+        rest is then examined once more for a second dart (depth 0). `sc`: size of the picture that sel was cut from, against
+        the normal-size one, `off`: where it was cut out; `limits`: other limits than min_area, min_extent."""
+        min_area, min_extent = limits or (self.min_area, self.min_extent)
         ys, xs = np.where(sel)
-        if len(xs) < self.min_area * sc * sc:
+        if len(xs) < min_area * sc * sc:
             return None
         width = int(xs.max() - xs.min() + 1)
         height = int(ys.max() - ys.min() + 1)
@@ -255,7 +260,7 @@ class DartDetector:
         # (a big cluster of several darts side by side also fits as "lying": try its barrel axis)
         along = (pts[:, 0] - x0) * vx + (pts[:, 1] - y0) * vy
         extent = float(along.max() - along.min())
-        if extent < self.min_extent * sc:
+        if extent < min_extent * sc:
             return "weak"  # too short: just a flight or a shadow
         # axis again, from the lowest ~70 px of the cluster (the barrel)
         low = pts[:, 1] >= pts[:, 1].max() - 70 * sc
@@ -270,7 +275,7 @@ class DartDetector:
         if lying:
             return "weak"
         cut_axis = (vx, vy, x0, y0)   # (cutting a merged cluster apart keeps using the mask's own axis)
-        if self.wide_reach > 0 and self._wide is not None and self._wide.shape == sel.shape and low.sum() >= 40 * sc * sc:
+        if self._wide is not None and low.sum() >= 40 * sc * sc:
             # the barrel is silver: over a white wedge it hardly differs from the board and falls out of
             # the mask, so the mask (and the axis fitted on it) sits on the dark side of a wedge edge.
             # Take the weaker differences right beside the mask in for the axis.
@@ -286,25 +291,8 @@ class DartDetector:
                 if abs(lx) < 0.7 and abs(lx - vx) < 0.3:
                     vx, vy, x0, y0 = lx, ly, lx0, ly0
                     along = (pts[:, 0] - x0) * vx + (pts[:, 1] - y0) * vy
-        if self.whole_w > 0 and depth == 0 and len(xs) <= 1500 * sc * sc and low.sum() >= 40 * sc * sc:
-            # darts are straight: the line from the middle of the flight through the middle of the barrel is long,
-            # so a small error at either end tilts it less than the short barrel axis (only for a lone dart: in a
-            # group the top part can be another dart's flight)
-            ext_ = float(along.max() - along.min())
-            if ext_ >= self.whole_min * sc:
-                fl = along <= along.min() + 0.3 * ext_
-                fx, fy = float(pts[fl, 0].mean()), float(pts[fl, 1].mean())
-                bx, by = float(pts[low, 0].mean()), float(pts[low, 1].mean())
-                ux, uy = bx - fx, by - fy
-                n = math.hypot(ux, uy)
-                if n > 0 and (ux * vx + uy * vy) / n > math.cos(math.radians(self.whole_maxdeg)):
-                    wx, wy = (1 - self.whole_w) * vx + self.whole_w * ux / n, (1 - self.whole_w) * vy + self.whole_w * uy / n
-                    m_ = math.hypot(wx, wy)
-                    vx, vy, x0, y0 = wx / m_, wy / m_, bx, by
-                    along = (pts[:, 0] - x0) * vx + (pts[:, 1] - y0) * vy
-        k = int(np.argmax(along))
-        tip, tmax = (float(pts[k, 0]), float(pts[k, 1])), float(along[k])
-        tip = self._walk_to_tip(x0, y0, vx, vy, tmax, tip, sc, self._thin_tail(pts, x0, y0, vx, vy, tmax, sc))
+        tmax = float(along.max())
+        tip = self._walk_to_tip(x0, y0, vx, vy, tmax, sc, self._thin_tail(pts, x0, y0, vx, vy, tmax, sc))
         ox, oy = (self.x0, self.y0) if off is None else off
         tip = (tip[0] + ox, tip[1] + oy)
         # (dir: the dart's direction, pointing to the tip; end: where the barrel ends, in normal-size picture pixels)
@@ -330,65 +318,39 @@ class DartDetector:
                     out["more"] = extra
         return out
 
-    def _follow_barrel(self, x0, y0, vx, vy, tmax, reach=45, thr=16):
-        """A silver barrel on a white wedge hardly differs from the board, so the mask can stop
-        short. Walk on along the axis while a thin line there still differs from the empty
-        board (gaps up to 6 px are bridged)."""
-        d = getattr(self, "_diff", None)
-        if d is None:
-            return tmax
-        h, w = d.shape
-        last, gap, t = tmax, 0, tmax
-        while t < tmax + reach and gap <= 6:
-            t += 1.0
-            cx, cy = x0 + vx * t, y0 + vy * t
-            vals = []
-            for o in (-2, -1, 0, 1, 2):
-                px, py = int(round(cx - vy * o)), int(round(cy + vx * o))
-                if 0 <= px < w and 0 <= py < h:
-                    vals.append(d[py, px])
-            if vals and max(vals) > thr and self.roi[min(max(int(cy), 0), h - 1), min(max(int(cx), 0), w - 1)]:
-                last, gap = t, 0
-            else:
-                gap += 1
-        return last
-
     def extend_tip(self, d, raw, known=None):
-        """Tip of dart d (image pixels) for scoring: the axis estimate, or further out if the thin
-        steel point can be followed beyond it. `raw` is the picture difference (0/255) of the
-        normal-size picture, `known` the mask of darts that are already counted."""
+        """The scored point of dart d (image pixels): the axis estimate, or where the thin steel point really ends if it can
+        be followed. `raw` is the picture difference (0/255) of the normal-size picture, `known` the mask of darts that
+        are already counted."""
         if d.get("extra") or not d["mask"].any():
             return d["tip"]   # (a dart from the helper detector has no mask of its own)
-        m = raw > 0
-        if self._satpt is not None and self._satpt.shape == m.shape:
-            m = m | self._satpt          # (the point across a red/green ring)
+        vx, vy = d["dir"]
+        m = (raw > 0) | self._satpt          # (or the point across a red/green ring)
         if known is not None:
             m = m & (known == 0)
         t0 = (d["tip"][0] - self.x0, d["tip"][1] - self.y0)
         t = self._follow_point(d["mask"], t0, m)
-        followed = t is not t0
-        t = (t[0] + self.x0, t[1] + self.y0)
-        # (when the point was not seen, the tip estimate is where the visible dart ends - the barrel end, or where
-        # the dart goes behind another one - and the point lies further on, not further back)
-        back = self.score_back if followed else self.back_unseen
-        if not followed and known is not None and self.back_hidden != back:
-            # the visible dart ends where it goes behind a dart already counted: its point is hidden there, so the
-            # end seen is not "a little past" where it enters the board
-            vx, vy = d.get("dir", (0.0, 0.0))
-            hx, hy = d["tip"][0] - self.x0, d["tip"][1] - self.y0
+        # (when the point was not seen, the tip estimate is where the visible dart ends: the barrel end, or where the dart goes
+        # behind another one. Then its point is hidden there, and lies further on, not further back)
+        back = self.score_back
+        if t is t0 and known is not None:
             for s in range(1, 7):
-                px, py = int(round(hx + vx * s)), int(round(hy + vy * s))
+                px, py = int(round(t0[0] + vx * s)), int(round(t0[1] + vy * s))
                 if 0 <= py < known.shape[0] and 0 <= px < known.shape[1] and known[py, px]:
                     back = self.back_hidden
                     break
-        if self.full_follow:
-            f = self._follow_full(d, known)
-            if f is not None:
-                t, back = f, self.score_back_full
-        # where the point enters the board lies a little before the end of what the camera sees of it (the
-        # point's shadow and the blur of its end): measured on ~500 darts with your corrections, 2 px back
-        # along the dart scores best (train and held-back turns alike)
-        vx, vy = d.get("dir", (0.0, 0.0))
+        seen = t is not t0
+        t = (t[0] + self.x0, t[1] + self.y0)
+        f = self._follow_full(d, known)
+        if f is not None and not (seen and math.dist(f, t) >= self.max_apart):     # (else it left the point and followed a wire)
+            t, back = f, self.score_back
+        f, i = self._trace_full(d, known)
+        if f is not None:
+            short = (t[0] - vx * back - f[0]) * vx + (t[1] - vy * back - f[1]) * vy + self.trace_back    # (how far it ends before the usual estimate)
+            # not if it stopped far before the usual estimate while the barrel is still around it, or on a field where
+            # the point can be too faint to be seen to its end
+            if not (short > 5 and i["above"] > 0.6) and not (short > 6 and i["base"] < 150 and i["len"] < 12):
+                t, back = f, self.trace_back
         return (t[0] - vx * back, t[1] - vy * back)
 
     def _follow_point(self, sel, tip, m, sc=1):
@@ -414,7 +376,7 @@ class DartDetector:
         seed = selw.copy()
         seed[yb - y_lo + 1:] = False
         ty, tx = tip[1] - y_lo, tip[0] - x_lo
-        from_tip = self.follow_from_tip and 0 <= ty < win.shape[0] and 0 <= tx < win.shape[1]
+        from_tip = 0 <= ty < win.shape[0] and 0 <= tx < win.shape[1]
         if from_tip:
             # (the axis estimate already says the dart reaches down to `tip`: a point seen right there belongs
             # to it even when a gap separates it from the mask - a grey point on a red ring shows only in parts)
@@ -445,12 +407,11 @@ class DartDetector:
     def _follow_full(self, d, known=None):
         """_follow_point in the full camera picture (twice the pixels): a 'zoom' on the steel point.
         Returns the end of the point seen (normal-size picture pixels), or None (no full picture)."""
-        full = getattr(self, "_full", None)
-        if full is None or self.ref_full_g is None or full.shape[:2] != self.ref_full_g.shape:
+        if not self._has_full():
             return None
-        sc = int(round(full.shape[1] / float(self.src_w)))
-        if sc < 2:
-            return None
+        full, sc = self.full, self.full.shape[1] // self.src_w
+        if sc < 2 or sc * self.src_w != full.shape[1]:
+            return None          # (only whole steps: this cuts the same pixels out of both pictures)
         ys, xs = np.where(d["mask"])
         yb = int(ys.max())
         xb = float(xs[ys >= yb - 3].mean())
@@ -461,12 +422,10 @@ class DartDetector:
         if fx1 > full.shape[1] or fy1 > full.shape[0] or fx1 - fx0 < 20 or fy1 - fy0 < 20:
             return None
         size = (fx1 - fx0, fy1 - fy0)
-        k = int(self.full_blur) | 1
-        cur = cv2.GaussianBlur(cv2.cvtColor(full[fy0:fy1, fx0:fx1], cv2.COLOR_BGR2GRAY), (k, k), 0).astype(np.float32)
-        m = np.abs(np.clip(cur * self._gain, 0, 255) - self.ref_full_g[fy0:fy1, fx0:fx1]) > self.thr
-        if self.ref_sat_full is not None:
-            s = cv2.cvtColor(full[fy0:fy1, fx0:fx1], cv2.COLOR_BGR2HSV)[:, :, 1].astype(np.int16)
-            m |= (self.ref_sat_full[fy0:fy1, fx0:fx1] - s) > self.sat_drop
+        cur = cv2.GaussianBlur(cv2.cvtColor(full[fy0:fy1, fx0:fx1], cv2.COLOR_BGR2GRAY), (9, 9), 0).astype(np.float32)
+        m = np.abs(np.clip(cur * self._gain, 0, 255) - self.ref_full[fy0:fy1, fx0:fx1]) > self.thr
+        s = cv2.cvtColor(full[fy0:fy1, fx0:fx1], cv2.COLOR_BGR2HSV)[:, :, 1].astype(np.int16)
+        m |= (self.ref_full_sat[fy0:fy1, fx0:fx1] - s) > self.sat_drop
         up = lambda a: cv2.resize(a[cy0:cy1, cx0:cx1].astype(np.uint8), size, interpolation=cv2.INTER_NEAREST) > 0
         m &= up(self.roi)
         if known is not None:
@@ -481,7 +440,92 @@ class DartDetector:
             return None          # (no point seen beyond the tip estimate: the normal-size result stays)
         return (t[0] / sc + cx0 + self.x0 - q, t[1] / sc + cy0 + self.y0)
 
-    def _thin_tail(self, pts, x0, y0, vx, vy, tmax, sc=1.0):
+    def _trace_full(self, d, known=None):
+        """Follow the dart down to where its steel point ends, in the full camera picture. On a black field the point is a
+        grey line only some 15 to 30 levels brighter than the board, far below the usual threshold; on a white one it
+        is much darker. So what counts as 'the dart is here' depends on the empty board below it. Starts in the barrel
+        and goes down until nothing is there any more: the end may lie before the tip estimate (whose length of the
+        point is only an average) as well as beyond it. Returns the end (normal-size pixels), or None if not sure, and
+        what the line looked like."""
+        vx, vy = d["dir"]
+        if not self._has_full() or vy < 0.6:
+            return None, None
+        full, sc = self.full, self.full.shape[1] / self.src_w
+        ys, xs = np.where(d["mask"])
+        x, y = float(xs[ys >= ys.max() - 3].mean()) + self.x0, float(ys.max() - 1 + self.y0)      # the lower end of the dart's mask
+        q = 0.5 - 0.5 / sc       # (see _follow_full)
+        x0, y0 = (x + q) * sc, (y + q) * sc
+        back, reach, half = int(8 * sc), int(32 * sc), int(6 * sc)
+        # a strip of the picture along the dart: row = pixels along it, column = sideways
+        n = np.arange(-back, reach + 1, dtype=np.float32)[:, None]
+        o = np.arange(-half, half + 1, dtype=np.float32)[None, :]
+        mx, my = (x0 + vx * n + vy * o).astype(np.float32), (y0 + vy * n - vx * o).astype(np.float32)
+        ax, bx, ay, by = int(mx.min()) - 4, int(mx.max()) + 5, int(my.min()) - 4, int(my.max()) + 5
+        if ax < 0 or ay < 0 or bx > full.shape[1] or by > full.shape[0]:
+            return None, None
+        cut = full[ay:by, ax:bx]
+        g = cv2.GaussianBlur(cv2.cvtColor(cut, cv2.COLOR_BGR2GRAY), (5, 5), 0).astype(np.float32)
+        sat = cv2.GaussianBlur(cv2.cvtColor(cut, cv2.COLOR_BGR2HSV)[:, :, 1], (5, 5), 0).astype(np.float32)
+        strip = lambda a: cv2.remap(a, mx - ax, my - ay, cv2.INTER_LINEAR)
+        base = strip(self.ref_trace[ay:by, ax:bx])
+        diff = cv2.blur(strip(np.clip(g * self._gain, 0, 255)) - base, (1, 5))      # (averaged along the dart)
+        bsat = strip(self.ref_trace_sat[ay:by, ax:bx])
+        dsat = cv2.blur(bsat - strip(sat), (1, 5))
+        # only a narrow line counts: when a dart hits, the board shakes a little, and every wire then shows up as a
+        # difference right across the strip. So take off what the board itself does on both sides of the line.
+        w = int(round(3.5 * sc))
+        line = cv2.blur(diff, (3, 1))
+        pad = cv2.copyMakeBorder(line, 0, 0, w + 1, w + 1, cv2.BORDER_REPLICATE)
+        s1, s2 = pad[:, :-2 * (w + 1)], pad[:, 2 * (w + 1):]
+        up = line - np.maximum(np.maximum(s1, s2), 0)           # brighter than the board on both sides
+        down = np.minimum(np.minimum(s1, s2), 0) - line         # darker
+        dline = cv2.blur(dsat, (3, 1))
+        dark, light = base < 75, base > 150
+        ring = (bsat > 110) & ~dark
+        hit = np.where(dark, up > self.trace_dark, np.where(light & ~ring, down > self.trace_light,
+                       (np.maximum(up, down) > self.trace_mid) | (ring & (dline > 40))))
+        # (the end of the barrel is wider than the line, and so is a wire: such rows neither count nor end the line)
+        hit[:back] |= np.abs(diff[:back]) > 25
+        wide = (np.abs(line) > 25) & ~hit
+        if known is not None:
+            kx, ky = np.clip((mx / sc - q - self.x0).round().astype(int), 0, known.shape[1] - 1), np.clip((my / sc - q - self.y0).round().astype(int), 0, known.shape[0] - 1)
+            hit &= known[ky, kx] == 0
+        c, last, lastc, gap = float(half), None, 0.0, 0
+        at = lambda i, r: np.where(hit[i, max(int(round(c)) - r, 0):int(round(c)) + r + 1])[0] + max(int(round(c)) - r, 0)
+        for i in range(hit.shape[0]):
+            cols = at(i, 3 if i > back else 5)
+            # after a gap the line has to go on for some pixels, not just show one speck
+            if len(cols) and i > back and gap >= 2 and sum(len(at(k, 3)) > 0 for k in range(i, min(i + self.trace_run, hit.shape[0]))) < self.trace_run:
+                cols = ()
+            if len(cols):
+                m = float(cols.mean())
+                c = 0.7 * c + 0.3 * m
+                last, lastc, gap = i, m, 0
+            else:
+                gap += 0.4 if wide[i, int(round(c))] else 1
+                if i > back and gap > self.trace_gap:
+                    break
+        else:
+            return None, None      # (never ended: another dart, or a shadow)
+        # it has to be the point that ended there: a thin line for its last part, and nothing of the dart below it
+        # (else the trace got stuck beside the barrel, or the point is behind another dart)
+        if last is None or last < back - 2 * sc or last + self.trace_run >= hit.shape[0]:
+            return None, None
+        j = int(round(lastc))
+        n0 = max(last - 2 * self.trace_run, 0)
+        thin = [np.abs(line[i, max(j - w - 2, 0)]) < 0.6 * np.abs(line[i, max(j - 1, 0):j + 2]).max() and
+                np.abs(line[i, min(j + w + 2, 2 * half)]) < 0.6 * np.abs(line[i, max(j - 1, 0):j + 2]).max() for i in range(n0, last + 1)]
+        below = np.abs(line[last + 3:last + 3 + 2 * self.trace_run, max(j - w - 2, 0):j + w + 3]).max(axis=1)
+        # (a silver barrel on a white field hardly differs in grey: look at the colours and the fine pattern too)
+        fine = strip(np.abs(cv2.GaussianBlur(cut, (3, 3), 0).astype(np.float32) * self._gain - cv2.GaussianBlur(self.ref_cut[ay:by, ax:bx], (3, 3), 0).astype(np.float32)).max(axis=2))
+        box = fine[last + 4:last + 4 + 2 * self.trace_run, max(j - w - 2, 0):j + w + 3]
+        look = {"above": float((fine[max(last - 14, 0):max(last - 2, 1), max(j - w - 2, 0):j + w + 3] > 30).mean()),
+                "base": float(base[last, j]), "len": (last - back) / sc}
+        if np.mean(thin) < 0.5 or np.median(below) > 45 or (box > 30).mean() > 0.3 or look["above"] > 0.7 or abs(lastc - half) > 9:
+            return None, None
+        return (float(mx[last, j]) / sc - q, float(my[last, j]) / sc - q), look
+
+    def _thin_tail(self, pts, x0, y0, vx, vy, tmax, sc):
         """Length (along the axis, in pixels of the picture looked at) of the thin end of the mask:
         on a white wedge the dark steel point itself is part of the mask (about 5 px wide, the
         barrel is 8-11 px), so the mask then already reaches the tip and the fixed point length
@@ -496,7 +540,7 @@ class DartDetector:
             tail += 1
         return float(tail)
 
-    def _walk_to_tip(self, x0, y0, vx, vy, tmax, tip, sc=1.0, tail=0.0):
+    def _walk_to_tip(self, x0, y0, vx, vy, tmax, sc, tail):
         """The silver barrel ends at tmax; the thin steel point goes on for about 13 px more
         (measured on many darts). It cannot be seen on a black wedge, and on a white wedge the
         dart's shadow would make it look longer, so a fixed length is the most reliable.
@@ -505,61 +549,47 @@ class DartDetector:
         tip. If the dark point itself still shows up on the axis beyond a short gap, it is the
         evidence of where the tip really is (looked for only a few pixels beyond the fixed length)."""
         end = tmax + max(0.0, self.min_point * sc - tail)
-        m = self._tipmap
-        if m is not None and self.point_reach > 0:
-            h, w = m.shape
-            gap_max, last, gap = int(10 * sc), None, 0
-            t = tmax
-            while t < end + self.point_reach * sc and gap <= gap_max:
-                t += 1.0
-                hit = False
-                for o in range(-int(round(2 * sc)), int(round(2 * sc)) + 1):
-                    px, py = int(round(x0 + vx * t - vy * o)), int(round(y0 + vy * t + vx * o))
-                    if 0 <= px < w and 0 <= py < h and m[py, px]:
-                        hit = True
-                        break
-                if hit:
+        m, side = self._tipmap, int(round(2 * sc))
+        h, w = m.shape
+        t, last, gap = tmax, tmax, 0
+        while t < end + self.point_reach * sc and gap <= int(10 * sc):
+            t += 1.0
+            for o in range(-side, side + 1):
+                px, py = int(round(x0 + vx * t - vy * o)), int(round(y0 + vy * t + vx * o))
+                if 0 <= px < w and 0 <= py < h and m[py, px]:
                     last, gap = t, 0
-                else:
-                    gap += 1
-            if last is not None and last > end:
-                end = last
+                    break
+            else:
+                gap += 1
+        end = max(end, last)
         return (x0 + vx * end, y0 + vy * end)
 
-    def refine(self, full, d, counted=None):
+    def refine(self, d, counted=None):
         """Measure the tip of dart d again in the full camera picture (twice the pixels), with
         the same method as at normal size. Returns the tip in normal-size pixels, or None
         (nothing to compare with, a merged cluster, or the result is far from the first one).
         `counted` is a mask (normal size, cropped like d["mask"]) of the darts already counted:
         a dart lying right beside the new one must not be glued to it, or its barrel tilts the axis."""
-        if self.ref_full is None or full is None or d.get("extra") or d["area"] > 1500:
+        if not self._has_full() or d.get("extra") or d["area"] > 1500 or not d["mask"].any():
             return None
-        if full.shape[:2] != self.ref_full.shape:
-            return None
-        sc = full.shape[1] / float(self.src_w)
+        full, sc = self.full, self.full.shape[1] / self.src_w
         ys, xs = np.where(d["mask"])
-        if not len(xs):
-            return None
         cx0, cx1 = max(int(xs.min()) - 14, 0), min(int(xs.max()) + 15, d["mask"].shape[1])
         cy0 = max(int(ys.min()) - 14, 0)
         cy1 = min(int(ys.max()) + 15 + int(self.point_reach) + 4, d["mask"].shape[0])   # (room below for the steel point)
         fx0, fx1 = int((cx0 + self.x0) * sc), int((cx1 + self.x0) * sc)
         fy0, fy1 = int((cy0 + self.y0) * sc), int((cy1 + self.y0) * sc)
-        fx0, fy0 = max(fx0, 0), max(fy0, 0)
-        fx1, fy1 = min(fx1, full.shape[1]), min(fy1, full.shape[0])
         if fx1 - fx0 < 20 or fy1 - fy0 < 20:
             return None
         size = (fx1 - fx0, fy1 - fy0)
         cur = cv2.GaussianBlur(cv2.cvtColor(full[fy0:fy1, fx0:fx1], cv2.COLOR_BGR2GRAY), (9, 9), 0).astype(np.float32)
         dfl = np.abs(np.clip(cur * self._gain, 0, 255) - self.ref_full[fy0:fy1, fx0:fx1])
         diff = dfl > self.thr
-        near = cv2.resize(d["mask"][cy0:cy1, cx0:cx1].astype(np.uint8), size, interpolation=cv2.INTER_NEAREST)
-        near = cv2.dilate(near, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (25, 25))) > 0
-        inside = cv2.resize(self.roi[cy0:cy1, cx0:cx1].astype(np.uint8), size, interpolation=cv2.INTER_NEAREST) > 0
-        raw = (diff & near & inside).astype(np.uint8) * 255
-        if counted is not None and counted.any():
-            old = cv2.resize(counted[cy0:cy1, cx0:cx1].astype(np.uint8), size, interpolation=cv2.INTER_NEAREST)
-            raw[old > 0] = 0
+        up = lambda a: cv2.resize(a[cy0:cy1, cx0:cx1].astype(np.uint8), size, interpolation=cv2.INTER_NEAREST)
+        near = cv2.dilate(up(d["mask"]), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (25, 25))) > 0
+        inside = up(self.roi) > 0
+        free = True if counted is None else up(counted) == 0
+        raw = (diff & near & inside & free).astype(np.uint8) * 255
         k = int(round(sc))
         clean = cv2.morphologyEx(raw, cv2.MORPH_OPEN, np.ones((4 * k + 1, 4 * k + 1), np.uint8))
         clean = cv2.morphologyEx(clean, cv2.MORPH_CLOSE, np.ones((6 * k + 1, 6 * k + 1), np.uint8))
@@ -580,8 +610,8 @@ class DartDetector:
                 best, bn = sel, int(sel.sum())
         if best is None:
             return None
-        saved, self._tipmap = self._tipmap, (diff & inside)
-        saved_w, self._wide = self._wide, ((dfl > self.wide_thr) & inside & (cv2.resize(counted[cy0:cy1, cx0:cx1].astype(np.uint8), size, interpolation=cv2.INTER_NEAREST) == 0 if counted is not None and counted.any() else True))
+        old = self._tipmap, self._wide
+        self._tipmap, self._wide = diff & inside, (dfl > self.wide_thr) & inside & free
         try:
             r = self._make_dart(best, depth=1, sc=sc, off=(fx0, fy0))
             if not isinstance(r, dict) and counted is not None:
@@ -589,8 +619,7 @@ class DartDetector:
                 # dart's own mask (neighbours are cut away) belongs to it
                 r = self._make_dart(keep > 0, depth=1, sc=sc, off=(fx0, fy0))
         finally:
-            self._tipmap = saved
-            self._wide = saved_w
+            self._tipmap, self._wide = old
         if not isinstance(r, dict):
             return None
         tip = (r["tip"][0] / sc, r["tip"][1] / sc)
@@ -622,8 +651,7 @@ class DartDetector:
 
     def score(self, tip):
         b = self.to_board(tip)
-        rm = self.rings if self.use_rings else None
-        return score_from_board(*b, rm.rings_at(*b) if rm is not None else None)
+        return score_from_board(*b, self.rings and self.rings.rings_at(*b))
 
     def board_dist(self, tip):
         return math.hypot(*self.to_board(tip))
@@ -646,19 +674,13 @@ class StillnessGate:
 
     def __init__(self, hold=0.5, frac=0.0012):
         self.hold, self.frac = hold, frac
-        self.prev = None
-        self.small = None
+        self.small = None         # the newest picture, small and grey
         self.last_motion = 0.0
 
     def update(self, frame, t):
         small = cv2.resize(cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY), (320, 180),
                            interpolation=cv2.INTER_AREA).astype(np.int16)
-        if self.prev is not None:
-            if float((np.abs(small - self.prev) > 18).mean()) > self.frac:
-                self.last_motion = t
-        else:
+        if self.small is None or float((np.abs(small - self.small) > 18).mean()) > self.frac:
             self.last_motion = t
-        self.prev = self.small = small
+        self.small = small
         return (t - self.last_motion) >= self.hold
-
-

@@ -70,7 +70,6 @@
   button:hover:not(:disabled), a.btn:hover { border-color: var(--accent); }
   button:disabled { opacity: .4; cursor: default; }
   button.primary, a.btn.primary { background: var(--accent); color: #04121c; border-color: var(--accent); font-weight: 700; }
-  button.good { background: var(--good); color: #04121c; border-color: var(--good); font-weight: 700; }
   .row { display: flex; gap: .6em; flex-wrap: wrap; }
   .row > * { flex: 1 1 auto; }
 
@@ -255,7 +254,7 @@
     if (window.createImageBitmap) return createImageBitmap(blob);
     return new Promise(function (res, rej) {
       var im = new Image(), u = URL.createObjectURL(blob);
-      im.onload = function () { res(im); }; im.onerror = rej; im.src = u;
+      im.onload = function () { URL.revokeObjectURL(u); res(im); }; im.onerror = rej; im.src = u;
     });
   }
   function fetchFrame() {
@@ -356,7 +355,7 @@
       c.font = "800 " + (12 * DPR) + "px system-ui, sans-serif"; c.fillStyle = "#fff"; c.textAlign = "left"; c.textBaseline = "alphabetic";
       c.strokeStyle = "#000"; c.lineWidth = 3 * DPR; c.strokeText(String(i + 1), x + 9 * DPR, y - 7 * DPR); c.fillText(String(i + 1), x + 9 * DPR, y - 7 * DPR);
     });
-    var m = W / 2, gap = 8 * DPR;     // yellow crosshair with a gap in the middle, like the desktop tool
+    var m = W / 2, gap = 8 * DPR;     // yellow crosshair with a gap in the middle
     c.beginPath();
     c.moveTo(m, 0); c.lineTo(m, m - gap); c.moveTo(m, m + gap); c.lineTo(m, W);
     c.moveTo(0, m); c.lineTo(m - gap, m); c.moveTo(m + gap, m); c.lineTo(W, m);
@@ -593,8 +592,16 @@
   function takeReference() {
     S.refState = "busy"; ui();
     req("POST", "/api/action", {type: "reference"}).then(function (r) {
-      if (!r.net && r.status >= 200 && r.status < 300 && !(r.json && r.json.ok === false)) S.refState = "done";
-      else { S.refState = "error:" + errText(r); }
+      if (r.net || r.status !== 200) { S.refState = "error:" + errText(r); ui(); } else checkReference(8);
+    });
+  }
+  function checkReference(tries) {      // was it really taken? (not without a camera picture, and not in the dark)
+    req("GET", "/api/state").then(function (r) {
+      var st = r.json && r.json.status;
+      if (S.refState !== "busy") return;
+      if (st && st.ready && !st.start) S.refState = "done";
+      else if (tries > 1) { setTimeout(function () { checkReference(tries - 1); }, 400); return; }
+      else S.refState = "error:" + (!st ? errText(r) : st.camera === false ? "No camera picture. Check the cable." : st.dark ? "It is too dark. Turn on the light at the board." : "The picture was not taken. Try again.");
       ui();
     });
   }
@@ -627,7 +634,7 @@
     return s + '<circle r="15.9" fill="#1f9d55"/><circle r="6.35" fill="#c8372d"/>';
   })();
   var ANG = [9, 99, 189, 279];
-  function targetOf(i) {     // same order as dartboard_calibrate.STEPS
+  function targetOf(i) {     // same order as STEPS in dartcounter/board.py
     if (i < 8) return ptf(i < 4 ? 170 : 107, ANG[i % 4]);
     return [0, 0];
   }
@@ -785,7 +792,7 @@
     var d = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[e.key];
     if (d && (S.mode === "click" || S.mode === "preview") && S.points.length) { var f = e.shiftKey ? 5 : 1; nudge(d[0] * f, d[1] * f); e.preventDefault(); }
     else if (e.key === "z" || e.key === "Z") undo();
-    else if (e.key === "r" || e.key === "R") restart();
+    else if ((e.key === "r" || e.key === "R") && (S.mode === "click" || S.mode === "preview")) restart();
   });
 
   // ---------- start ----------

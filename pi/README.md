@@ -51,18 +51,19 @@ The installer takes about 5-10 minutes. It installs the Python packages, makes t
 opens the scoreboard full screen on the TV every time the Pi starts. It also stops the screen from going black.
 
 ## 4. First time: calibrate
-On your phone (same Wi-Fi), open **http://dartpi.local:8000**, press **Calibrate** and follow the steps: click the
-9 points on the board, save, then take the picture of the empty board. You can also do it on the TV with a mouse or
+On your phone (same Wi-Fi), open **http://dartpi.local:8000**, press **Settings > Calibrate** and follow the steps: click
+the 9 points on the board, save, then take the picture of the empty board. You can also do it on the TV with a mouse or
 touchpad. Calibrate again whenever the camera or board has moved.
 
 > If `dartpi.local` does not open on your phone (some Android phones), use the Pi's address instead: it is shown in
 > your router's list of devices, or type `hostname -I` on the Pi.
 
 ## 5. Playing
-Turn on the TV and the Pi, then switch the TV to the Pi's HDMI input. After about 30 seconds the scoreboard appears.
-Choose players and game and throw.
-- Buttons (New game, Undo, fix a dart): on your phone at http://dartpi.local:8000, or on the TV with a wireless
-  mouse or keyboard.
+Turn on the TV and the Pi, then switch the TV to the Pi's HDMI input. After about 30 seconds the scoreboard appears and
+asks for a picture of the empty board: turn on the light, take out all the darts and press **Take reference picture** (or
+**Use the last picture instead** if nothing has moved). Then choose the players and a game, and throw.
+- Buttons (Menu, Undo dart, Next turn, Settings; tap a dart to correct it): on your phone at http://dartpi.local:8000, or on
+  the TV with a wireless mouse or keyboard.
 - With `TV_BUTTONS=no` in the settings (see below), the TV shows only the scores and your phone becomes the
   remote control.
 - You can simply pull the power plug when you are done. To be extra careful with the SD card, first type

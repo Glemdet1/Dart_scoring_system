@@ -1,25 +1,23 @@
-"""Camera or video file as a frame source."""
-import sys, threading, time
+"""Camera or video file as a source of pictures."""
+import sys
+import threading
+import time
 
 import cv2
 
 
-
 class Source:
-    """Camera (read by a background thread so the picture never lags) or video file."""
+    """A camera (read by a background thread, so the picture never lags behind) or a video file."""
 
-    def __init__(self, src, max_width, cap_size, loop=True):
-        self.loop = loop
-        self.src, self.cap_size = src, cap_size
+    def __init__(self, src, max_width, cap_size):
+        self.src, self.max_width, self.cap_size = src, max_width, cap_size
         self.is_file = not str(src).isdigit()
-        self.stop = False
         self.cap = cv2.VideoCapture(src) if self.is_file else self._open_camera()
-        self.max_width = max_width
-        self.last_full = None
-        self.fps = self.cap.get(cv2.CAP_PROP_FPS) or 30.0
-        if self.fps > 120 or self.fps < 1:
-            self.fps = 30.0
+        fps = self.cap.get(cv2.CAP_PROP_FPS)
+        self.fps = fps if 1 <= fps <= 120 else 30.0
+        self.last_full = None        # the picture of the last read() at full size, if that is bigger than max_width
         self.latest, self.lock, self.new = None, threading.Lock(), threading.Event()
+        self.stop, self.thread = False, None
         if not self.is_file and self.cap.isOpened():
             self.thread = threading.Thread(target=self._reader, daemon=True)
             self.thread.start()
@@ -39,29 +37,31 @@ class Source:
         last_ok = time.time()
         while not self.stop:
             ok, f = self.cap.read()
-            if not ok:
-                time.sleep(0.01)
-                if time.time() - last_ok > 3:      # unplugged? open it again (the game goes on when it is back)
-                    self.cap.release()
-                    time.sleep(1)
-                    if not self.stop:
-                        self.cap = self._open_camera()
-                    last_ok = time.time()
+            if ok:
+                last_ok = time.time()
+                with self.lock:
+                    self.latest = f
+                self.new.set()
                 continue
-            last_ok = time.time()
-            with self.lock:
-                self.latest = f
-            self.new.set()
+            time.sleep(0.01)
+            if time.time() - last_ok > 3:      # unplugged? open it again (the game goes on when it is back)
+                self.cap.release()
+                time.sleep(1)
+                if not self.stop:
+                    self.cap = self._open_camera()
+                last_ok = time.time()
 
     def opened(self):
         return self.cap.isOpened()
 
+    def size(self):
+        """The size of the camera's own pictures: '2560x1440'."""
+        return f"{int(self.cap.get(cv2.CAP_PROP_FRAME_WIDTH))}x{int(self.cap.get(cv2.CAP_PROP_FRAME_HEIGHT))}"
+
     def read(self):
+        """The next picture, at most max_width wide. None at the end of the video, or if the camera gives nothing for 2 s."""
         if self.is_file:
             ok, f = self.cap.read()
-            if not ok and self.loop:  # loop the video
-                self.cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
-                ok, f = self.cap.read()
             if not ok:
                 return None
         else:
@@ -70,24 +70,15 @@ class Source:
             with self.lock:
                 f = self.latest
             self.new.clear()
-            if f is None:
-                return None
         h, w = f.shape[:2]
-        self.last_full = f if w > self.max_width else None
-        if w > self.max_width:
-            s = self.max_width / w
-            f = cv2.resize(f, (self.max_width, int(h * s)), interpolation=cv2.INTER_AREA)
-        return f
-
-    def seek(self, seconds):
-        if self.is_file:
-            t = self.cap.get(cv2.CAP_PROP_POS_MSEC) + seconds * 1000
-            self.cap.set(cv2.CAP_PROP_POS_MSEC, max(0, t))
+        if w <= self.max_width:
+            self.last_full = None
+            return f
+        self.last_full = f
+        return cv2.resize(f, (self.max_width, int(h * self.max_width / w)), interpolation=cv2.INTER_AREA)
 
     def release(self):
         self.stop = True
-        if not self.is_file and getattr(self, 'thread', None):
+        if self.thread:
             self.thread.join(5.0)
         self.cap.release()
-
-

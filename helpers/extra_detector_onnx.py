@@ -1,9 +1,8 @@
 """Optional helper detector: a small YOLOX-tiny model (Apache-2.0) run with onnxruntime.
 
-Needs:  py -m pip install onnxruntime
-and `dart_yolox.onnx` next to this file. YOLOX: https://github.com/Megvii-BaseDetection/YOLOX (Apache-2.0).
-The model finds darts in the board area (also darts hanging at the top edge and darts that sit close together);
-the program then finds the tips with its classic method.
+Needs `py -m pip install onnxruntime` and models/dart_yolox.onnx. YOLOX: https://github.com/Megvii-BaseDetection/YOLOX.
+The model finds darts in the board area (also darts that hang at the top edge or stand close together). It only gives a box
+around each: the program then finds the point itself (Scorer._helper_extra).
 """
 import os
 
@@ -13,7 +12,7 @@ import numpy as np
 CROP = (330 / 1280, 60 / 720, 960 / 1280, 560 / 720)   # board area the model was trained on (630 x 500 px)
 SIZE = (512, 640)                                       # model input (height, width)
 CONF, NMS = 0.3, 0.45
-
+THREADS = 2                                             # processor cores it may use
 
 
 def _model_path(name):
@@ -24,10 +23,16 @@ def _model_path(name):
             return os.path.join(d, name)
     return os.path.join(os.path.dirname(here), "models", name)
 
+
 class _Onnx:
     def __init__(self, path):
         import onnxruntime as ort
-        self.sess = ort.InferenceSession(path, providers=["CPUExecutionProvider"])
+        # Without these settings it takes every core, and its threads keep spinning between two pictures: with darts in
+        # the board the whole computer stood at 100 % (23 Dec 2026).
+        o = ort.SessionOptions()
+        o.intra_op_num_threads, o.inter_op_num_threads = THREADS, 1
+        o.add_session_config_entry("session.intra_op.allow_spinning", "0")
+        self.sess = ort.InferenceSession(path, sess_options=o, providers=["CPUExecutionProvider"])
         grids, strides = [], []
         for s in (8, 16, 32):
             h, w = SIZE[0] // s, SIZE[1] // s
