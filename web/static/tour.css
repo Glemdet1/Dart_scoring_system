@@ -1,0 +1,99 @@
+/* the screen between two matches of a tournament */
+#tour { display: none; }
+body.touring:not(.menu) #tour { display: flex; flex: 1; min-height: 0; overflow: auto; }
+body.touring main, body.touring #winner { display: none; }
+body.touring #bUndo, body.touring #bMiss, body.touring #bNext { display: none; }
+#tour { padding: 0 2.4vmin 2vmin; scrollbar-color: var(--line) transparent; }
+#tour .twrap { flex: 1; min-width: 0; margin: auto; display: flex; flex-direction: column; gap: 2vmin; font-size: clamp(14px, min(2.3vmin, 1.35vw), 34px); }
+#tour .tbox { background: var(--panel); border: 1px solid var(--line); border-radius: 2vmin; padding: 1.8vmin 2.2vmin; min-width: 0; }
+#tour h3 { margin: 0 0 .7em; font-size: 1.1em; font-weight: 700; display: flex; justify-content: space-between; align-items: baseline; gap: 1em; }
+#tour h3 span { color: var(--dim); font-weight: 400; font-size: .8em; }
+#tour .topen { color: var(--dim); font-weight: 400; font-size: .85em; }
+
+/* the next match, or the winner */
+#tour .ttop { display: grid; grid-template-columns: minmax(11em, 1fr) minmax(0, auto) minmax(11em, 1fr); align-items: center; gap: 2.4vmin; padding: 2.4vmin 3vmin; border-color: var(--accent); }
+#tour .tinfo, #tour .tgo { display: flex; flex-direction: column; gap: .25em; color: var(--dim); }
+#tour .tinfo b { color: var(--text); font-size: 1.6em; line-height: 1.15; }
+#tour .tgo { align-items: flex-end; text-align: right; gap: .7em; }
+#tour .tgo button { font-size: 1.25em; padding: .6em 1.4em; border-radius: 14px; margin-left: .5em; white-space: nowrap; }
+#tour .tvs { display: flex; align-items: baseline; justify-content: center; gap: .5em; font-size: 2.5em; line-height: 1.15; white-space: nowrap; }
+#tour .tvs b { font-weight: 800; padding-bottom: .12em; margin-bottom: -.12em; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+#tour .tvs i { font-style: normal; color: var(--dim); font-size: .5em; }
+#tour .tover { border-color: var(--gold); padding-top: 1.7vmin; padding-bottom: 1.7vmin; }
+#tour .twin { text-align: center; white-space: nowrap; color: var(--dim); }
+#tour .twin b { display: block; color: var(--gold); font-size: 2.6em; font-weight: 800; line-height: 1.15; }
+
+/* below it: one group (table and final, matches), or the groups beside the knockout rounds, or only those */
+#tour .tbody { display: grid; gap: 2vmin; }
+#tour .g1 { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+#tour .p3.g1 { font-size: 1.35em; }
+#tour .p5.g1 { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); font-size: 1.05em; }
+#tour .g2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr); }
+#tour .g0 { font-size: 1.1em; }
+#tour .p4.g0, #tour .p5.g0, #tour .p6.g0 { font-size: 1.45em; }
+#tour .tbody > .tbox { display: flex; flex-direction: column; }
+#tour .tside { display: flex; flex-direction: column; gap: 2vmin; min-width: 0; }
+#tour .ltab th { font-size: .75em; padding: 0 .5em .4em; }
+#tour .ltab td { padding: .42em .5em; }
+#tour .ltab .on .pl { color: var(--good); font-weight: 800; box-shadow: inset 3px 0 0 var(--good); }
+
+/* the matches of a group */
+#tour .tlist { display: flex; flex-direction: column; flex: 1; }
+#tour .ltab + .tlist { margin-top: 1.4em; }
+#tour .tl { flex: 0 0 auto; display: grid; grid-template-columns: 1.6em minmax(0, 1fr) 2.6em minmax(0, 1fr) .4em; align-items: center; padding: .34em .5em; border-top: 1px solid var(--line); }
+#tour .p5 .tl { flex-grow: 1; }
+#tour .p6.g2 .ltab td, #tour .p6.g2 .tl { padding-top: .72em; padding-bottom: .72em; }
+#tour .tl i { font-style: normal; font-size: .75em; color: var(--dim); }
+#tour .tl span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#tour .tl .a { text-align: right; }
+#tour .tl b { text-align: center; font-weight: 700; }
+#tour .tl:not(.done) b { color: var(--dim); font-weight: 400; }
+#tour .tl.done { color: #c4cdd8; }
+#tour .tl.next { background: rgba(56, 189, 248, .16); border-color: transparent; border-radius: .5em; font-weight: 700; }
+#tour .tl.next + .tl { border-color: transparent; }
+#tour .lost { color: var(--dim); }
+
+/* the knockout rounds: a column for each, every match in the middle of the two it comes from */
+#tour .tko { --gap: 2em; display: flex; flex: 1; }
+#tour .tkobox { flex: 1; }
+#tour .tround { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+#tour .tround + .tround { margin-left: var(--gap); }
+#tour .tslots { flex: 1; display: flex; flex-direction: column; }
+#tour .tslot { flex: 1 1 0; display: flex; align-items: center; position: relative; padding: .5em 0; }
+#tour .p4 .tslot, #tour .p5 .tslot, #tour .p6 .tslot { padding: .8em 0; }
+#tour .tslot.two { flex-grow: 2; }
+#tour .p7.g0 .tslot.two { min-height: 10.8em; }
+#tour .tm { flex: 1; min-width: 0; background: var(--panel2); border: 1px solid var(--line); border-radius: .6em; }
+#tour .tm > div { display: flex; align-items: center; justify-content: space-between; gap: .5em; padding: .38em .7em; font-weight: 600; min-height: 2.1em; }
+#tour .tm > div + div { border-top: 1px solid var(--line); }
+#tour .tm span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#tour .tm .lost { font-weight: 400; }
+#tour .tm.next { border-color: var(--accent); background: rgba(56, 189, 248, .16); }
+#tour .tm.next > div + div { border-color: rgba(56, 189, 248, .3); }
+#tour .p4.g1 .tm { font-size: 1.25em; }
+#tour .tslot.in::before, #tour .tslot.out::after { content: ""; position: absolute; width: calc(var(--gap) / 2); border: 0 solid #3a4a5e; }
+#tour .tslot.in::before { right: 100%; top: 50%; border-top-width: 1px; }
+#tour .tslot.out::after { left: 100%; top: 50%; border-top-width: 1px; }
+#tour .tslot.up::after { bottom: 0; border-right-width: 1px; border-top-right-radius: .5em; }
+#tour .tslot.down::after { top: 0; bottom: 50%; border-width: 0 1px 1px 0; border-bottom-right-radius: .5em; }
+
+@media (max-width: 900px), (max-aspect-ratio: 1/1) {
+  body.touring:not(.menu) #tour { flex: none; overflow: visible; }      /* (the page itself scrolls) */
+  #tour .twrap { font-size: clamp(15px, 2.2vmin, 24px); gap: 12px; }
+  #tour .tbox { padding: 14px; border-radius: 14px; }
+  #tour .ttop, #tour .tbody { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
+  #tour .tinfo, #tour .tgo { align-items: center; text-align: center; }
+  #tour .tvs { flex-direction: column; align-items: center; gap: 0; font-size: 2em; }
+  #tour .tgo button { margin: 0 .25em; }
+  #tour .tbody { font-size: 1em !important; }
+  #tour .tkobox, #tour .tko, #tour .tround, #tour .tslots, #tour .tslot { flex: none; }
+  #tour .tko { flex-direction: column; gap: 16px; }        /* (the rounds below each other, without lines) */
+  #tour .tround + .tround { margin-left: 0; }
+  #tour .tslot.two:empty, #tour .tslot::before, #tour .tslot::after { display: none; }
+  #tour .tbody .tslot { padding: 4px 0; min-height: 0 !important; }
+  #tour .p4.g1 .tm { font-size: 1em; }
+  #tour .tside { display: contents; }
+  #tour .tside .tkobox { order: 1; }      /* (five players: the final below the matches) */
+}
+.touring #flash { display: none; }        /* ("GAME SHOT!" does not lie over the table) */
+.touring #bNew { background: #1c242f; color: inherit; }        /* (one blue button: Start match) */

@@ -39,6 +39,9 @@
   .card:not(.active) .score { color: var(--dim); }
   .card.active { border-color: var(--c); background: color-mix(in srgb, var(--c) 9%, var(--panel)); }
   .card .name { display: flex; align-items: center; gap: .6em; font-size: clamp(16px, 3.2vmin, 40px); font-weight: 600; color: var(--c); }
+  .card .name { flex-wrap: wrap; }
+  .card .name small { flex: 0 0 100%; margin: -.7em 0 0 2.1em; color: var(--dim); font-weight: 400; font-size: .55em; }
+  .card .legs { color: var(--dim); font-weight: 400; font-size: .7em; } .card .legs b { color: var(--text); font-weight: 800; font-size: 1.5em; margin-left: .15em; }
   .card .name i { width: .55em; height: .55em; border-radius: 50%; background: var(--c); }
   .card .score { font-size: clamp(48px, 17vmin, 260px); font-weight: 800; line-height: .95; letter-spacing: -.02em; }
   .cards.n3 .score, .cards.n4 .score { font-size: clamp(40px, 12vmin, 180px); }
@@ -112,6 +115,7 @@
   .bslot.won .pts { color: var(--gold); font-weight: 700; }
   .bslot.again .pts { color: var(--bad); }
   .pick { margin-top: 1.4vmin; display: flex; flex-wrap: wrap; align-items: center; gap: .8vmin; color: var(--dim); font-size: clamp(12px, 1.8vmin, 22px); }
+  footer button:disabled { opacity: .35; cursor: default; }
   .pick button { font-size: inherit; padding: .4em .9em; border-color: var(--c); }
   body.tv .pick { display: none; }
   /* coin flip */
@@ -202,6 +206,7 @@
     #phone { display: none; }
   }
 </style>
+<link rel="stylesheet" href="/static/menu.css">
 <link rel="stylesheet" href="/static/games.css">
 <link rel="stylesheet" href="/static/party_wizard.css">
 <link rel="stylesheet" href="/static/party_boss.css">
@@ -211,6 +216,7 @@
 <link rel="stylesheet" href="/static/party_target.css">
 <link rel="stylesheet" href="/static/party_cheers.css">
 <link rel="stylesheet" href="/static/boards.css">
+<link rel="stylesheet" href="/static/tour.css">
 </head>
 <body>
 <div id="heat"><canvas></canvas></div><canvas id="fx"></canvas>
@@ -229,6 +235,7 @@
 </header>
 
 <section id="menu"></section>
+<section id="tour"></section>
 <div id="winner"></div>
 <main>
   <section class="left" id="left"></section>
@@ -300,6 +307,7 @@
 <script src="/static/party_cheers.js"></script>
 <script src="/static/games.js"></script>
 <script src="/static/boards.js"></script>
+<script src="/static/tour.js"></script>
 <script src="/static/menu.js"></script>
 <script>
 (function () {
@@ -312,7 +320,7 @@
   var tv = /[?&]tv/.test(location.search);
   if (tv) document.body.classList.add("tv");
 
-  var autoShown = false, gameId = null, games, menu, clock = 0, last10 = 0;
+  var autoShown = false, gameId = null, matchId = null, games, menu, tour, clock = 0, last10 = 0;
   var debug = false;             // debug pictures are saved (dartcounter/debug.py): shows the button and question for them
   var last = "", prevTurn = 0, lastEvent = null, offline = 0, state = null;
 
@@ -555,9 +563,10 @@
 
   // ---------- render ----------
   function render(s) {
-    var n = s.players.length, cur = s.cur, cricket = s.mode === "cricket", sp = s.special;
-    if (gameId !== null && gameId !== s.game_id) { menu.close(); autoShown = false; }      // a game was started (perhaps on another screen)
-    gameId = s.game_id;
+    var n = s.players.length, cur = s.cur, cricket = s.mode === "cricket", sp = s.special, g = s.legs;      // (g: only in a match of more than one leg)
+    var held = !!(s.tour && s.tour.hold);
+    if (matchId !== null && matchId !== s.match_id) { menu.close(); autoShown = false; }      // a game was started (perhaps on another screen)
+    gameId = s.game_id; matchId = s.match_id;
     if (editTurn !== turnId(s)) closeEdit();         // (that turn is over: the correction must not land in the next one)
     var pg = games.party(s, $("left"));
     document.body.classList.toggle("omega", !!sp && (sp.kind === "overload" || !!pg));
@@ -566,8 +575,9 @@
     $("phone").textContent = s.url && !tv ? "Phone / TV: " + s.url.replace("http://", "") : "";
     if (!s.started && !tv && !autoShown) { autoShown = true; menu.open(false); }
     $("rule").textContent = !s.started ? "Choose a game on the PC or a phone" : games.rule(s) || (cricket ? "15–20 and Bull · close with 3 marks" :
-      NAMES[s.mode] ? "" : s.double_out ? "Double out" : "Straight out");
+      NAMES[s.mode] ? "" : held ? "Tournament" : (s.tour ? "Tournament · " + s.tour.stage + " · " : "") + (s.double_out ? "Double out" : "Straight out") + (g ? " · first to " + g.to + " legs · leg " + g.number : ""));
 
+    document.body.classList.toggle("touring", held); $("tour").innerHTML = held ? tour.html(s, tv) : "";
     var L = "";
     if (sp) L = pg ? "" : games.left(s);
     else if (!cricket) {
@@ -583,7 +593,7 @@
           p.last.darts.forEach(function (d) { chips += '<span class="chip">' + esc(d) + "</span>"; });
         }
         L += '<div class="card' + (p.active ? " active" : "") + '" style="--c:' + COLORS[i] + '">' + tag +
-          '<div class="name"><i></i>' + esc(p.name) + '</div>' +
+          '<div class="name"><i></i>' + esc(p.name) + (g ? '<span class="legs">Legs <b class="num">' + g.won[i] + "</b></span>" : "") + (p.bot ? '<small>' + (p.bot.avg < p.bot.top ? "takes it easy: " : "") + "about " + p.bot.avg + " per turn</small>" : "") + '</div>' +
           '<div class="score num">' + p.score + '</div>' +
           ('<div class="fin">' + (p.finish && p.finish.length ? coChips(p.finish) : "") + '</div>') +
           '<div class="meta"><div><div>Last turn' + (p.last && !p.last.bust ? " · " + p.last.total : "") + '</div><div class="chips">' + (chips || "–") + '</div></div>' +
@@ -608,8 +618,8 @@
     if (s.finished && s.winner_name) { 
       if (wb.getAttribute("data-w") !== String(s.winner_name) + s.event.id) {
         wb.setAttribute("data-w", String(s.winner_name) + s.event.id);
-        wb.innerHTML = (sp && (sp.end_text || sp.won === false) ? (sp.won ? "🏆 " : "") + esc(sp.end_text || "Game over") : "🏆 " + esc(s.winner_name) + (s.winners.length > 1 ? " are tied!" : " wins!")) + (sp && sp.kind === "overload" ? "<small>" + games.fmt(Math.max.apply(null, s.players.map(function (p) { return p.score; }))) + " points</small>" : "") +
-          '<div class="btns"><button class="primary" id="wAgain">Play again' + (n > 1 ? " (next player starts)" : "") + '</button><button id="wMenu">Menu</button></div>';
+        wb.innerHTML = (sp && (sp.end_text || sp.won === false) ? (sp.won ? "🏆 " : "") + esc(sp.end_text || "Game over") : "🏆 " + esc(s.winner_name) + (s.winners.length > 1 ? " are tied!" : !g ? " wins!" : (g.more ? " wins leg " + g.number : " wins the match") + "<small>Legs: " + s.players.map(function (p, i) { return esc(p.name) + " " + g.won[i]; }).join(" · ") + (g.more ? s.players[s.winner].bot ? ". The next leg starts in a moment" : ". The next leg starts when the darts are out" : s.tour ? ". The table comes up when the darts are out" : "") + "</small>")) + (sp && sp.kind === "overload" ? "<small>" + games.fmt(Math.max.apply(null, s.players.map(function (p) { return p.score; }))) + " points</small>" : "") +
+          '<div class="btns"><button class="primary" id="wAgain">' + (g && g.more ? "Next leg" : s.tour ? "Go on" : "Play again" + (n > 1 && !s.tour ? " (next player starts)" : "")) + '</button><button id="wMenu">Menu</button></div>';
         $("wAgain").onclick = function () { act({type: "rematch"}); };
         $("wMenu").onclick = openMenu;
       }
@@ -632,9 +642,9 @@
     } else if (sp && games.idle(s)) {       // nobody can throw yet
       T = games.idle(s); zv = [null, null, null, null];
     } else {
-    T = '<h2 style="--c:' + COLORS[cur] + '">' + (s.finished ? "Game over" : "Turn: <b>" + esc(who) + "</b>") + '</h2><div class="slots" style="--c:' + COLORS[cur] + '">';
+    T = '<h2 style="--c:' + COLORS[cur] + '">' + (s.finished ? g && g.more ? "Leg " + g.number + " is over" : "Game over" : "Turn: <b>" + esc(who) + "</b>") + '</h2><div class="slots" style="--c:' + COLORS[cur] + '">';
     zv[3] = null;
-    var add = s.finished || s.complete ? -1 : s.turn.length;     // the next free place
+    var add = s.finished || s.complete || s.bot_up ? -1 : s.turn.length;     // the next free place
     for (var i = 0; i < 3; i++) {
       var d = s.turn[i];
       zSet(i, d, rendered, now);
@@ -643,7 +653,7 @@
       T += d ? '<div class="slot' + (i === s.turn.length - 1 && s.turn.length > prevTurn ? " pop" : "") + '" data-i="' + i + '">' + zb + '<div class="lab">' + esc(d.label) + '</div><div class="pts">' + (sp ? games.slot(s, i) : d.pts + " pts") + "</div></div>"
              : '<div class="slot' + (i === add ? " next" : "") + '" data-i="' + i + '">' + zb + '<div class="lab" style="color:var(--line)">–</div><div class="pts">' + (i === add ? "tap to add" : "dart " + (i + 1)) + "</div></div>";
     }
-    T += '</div><div class="hintline">Tap a dart to correct it</div>';
+    T += '</div><div class="hintline">' + (s.bot_up ? s.turn.length ? "The bot is throwing" : "The bot is next" : s.players[cur].bot ? "" : "Tap a dart to correct it") + "</div>";
     if (sp) {
       T += games.sum(s) + (s.complete && !s.finished ? '<div class="sum"><span class="hint">Remove the darts</span></div>' : "");
     } else if (s.finished) {
@@ -652,14 +662,14 @@
       T += '<div class="sum"><span class="warn">NO SCORE – score unchanged</span><b>' + s.turn_total + "</b></div>";
       // a bust changes nothing for the score, so a wrongly counted dart is easily left as it is: one tap
       // confirms the darts (they are then trusted when the detection is tested on these pictures)
-      if (s.turn.length && debug) T += s.confirmed ? '<div class="ask done">✓ Thanks – counted right</div>'
+      if (s.turn.length && debug && !s.bot_up) T += s.confirmed ? '<div class="ask done">✓ Thanks – counted right</div>'
         : '<div class="ask"><b>Was it counted right?</b><button type="button" id="bConfirm">Yes</button><span>If not: tap the wrong dart above</span></div>';
     } else {
       var txt = cricket ? "Points this turn" : "Total this turn";
       var val = cricket ? s.players[cur].score - s.players[cur].committed : s.turn_total;
       T += '<div class="sum"><span>' + txt + '</span><b class="num">' + val + "</b></div>";
       if (!cricket && s.turn.length) T += '<div class="sum"><span>Left</span><b class="num">' + s.players[cur].score + "</b></div>";
-      if (s.complete) T += '<div class="sum"><span class="hint">Remove the darts</span><span></span></div>';
+      if (s.complete && !s.bot_up) T += '<div class="sum"><span class="hint">Remove the darts</span><span></span></div>';
     }
     if (!cricket && !sp && s.checkout && s.checkout.ways && s.checkout.ways.length) {
       T += '<div class="checkout"><h3>' + esc(s.checkout.who) + ' can finish with</h3><div class="ways">' +
@@ -667,6 +677,7 @@
     }
     }
     rendered = true;
+    $("bUndo").disabled = $("bMiss").disabled = !!s.players[cur].bot;
     $("turn").innerHTML = T; zAll(now);
     if (anim && !zRaf) zRaf = requestAnimationFrame(zTick);
     var over = sp && (sp.kind === "overload" || games.own(s));      // (these show the board themselves)
@@ -738,6 +749,7 @@
     var i = +el.getAttribute("data-i");
     if (i > state.turn.length) return;       // only existing darts or the next free place
     if ((state.finished || state.complete) && i >= state.turn.length) return;
+    if (state.players[state.bull ? state.bull.who[i] : state.cur].bot) return;      // (the bot's darts are what they are)
     openEdit(i);
   };
   $("multSeg").onclick = function (e) {
@@ -779,9 +791,13 @@
   // ---------- menu, settings ----------
   var D = {esc: esc, HEX: HEX, COLORS: COLORS, NUM: NUM, arc: arc, boardSvg: boardSvg, coChips: coChips, act: act,
     closed: function () { if (state && state.game_id === gameId) render(state); }};      // (behind the menu nothing has a size)
-  D.boards = Boards(D); D.clock = function () { return clock; }; games = Games(D); menu = Menu(D);
+  D.boards = Boards(D); D.clock = function () { return clock; }; games = Games(D); tour = Tour(D); menu = Menu(D);
   function openMenu() { menu.open(state && state.started); }
   $("bNew").onclick = openMenu;
+  $("tour").onclick = function (e) {
+    var b = e.target.closest("[data-tour]"), what = b && b.getAttribute("data-tour");
+    if (what === "menu") openMenu(); else if (what) { b.disabled = true; act({type: what === "again" ? "rematch" : "match"}); }
+  };
   function closeSettings() { $("settings").classList.remove("show"); }
   $("bSet").onclick = function () { $("settings").classList.add("show"); };
   $("sClose").onclick = closeSettings;
@@ -814,7 +830,7 @@
   document.addEventListener("keydown", function (e) {
     if (e.target.tagName === "INPUT" || e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
     if (e.key === "f" || e.key === "F") toggleFull();
-    if (menu.isOpen() || document.querySelector(".overlay.show, #startup.show")) return;
+    if (menu.isOpen() || document.body.classList.contains("touring") || document.querySelector(".overlay.show, #startup.show")) return;
     if (e.key === "s" && debug) $("bSnap").onclick();
     if (e.key === "u") act({type: "undo"});
     if (e.key === "m") act({type: "miss"});

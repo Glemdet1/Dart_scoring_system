@@ -6,11 +6,15 @@ import random
 import time
 
 from .board import DRAWN, FIELDS, NUMBERS, R_BULL_IN, R_BULL_OUT, board_point, field, points_from_label, score_from_board
+from .bot import LEVELS, Bot, level_average
 from .checkouts import checkouts
 from .leaderboard import key_of
 from .modes import MODES
+from .rules import option
+from .tournament import Tournament
 
 CRICKET = [20, 19, 18, 17, 16, 15, 25]
+MAX_LEGS = 20
 _EVENT_IDS = itertools.count(1)
 
 
@@ -51,14 +55,70 @@ class Game:
         if mode != "cricket" and mode not in MODES and start < 2:
             raise ValueError(f"unknown game: {mode}")
         self.names = [str(n).strip()[:14] or f"Player {i + 1}" for i, n in enumerate(list(names)[:4])] or ["Player 1"]
+        self.tour, self.hold = None, False      # the tournament this match belongs to. hold: its table is on the screen, nobody throws
         self.mode, self.cricket, self.start = mode, mode == "cricket", start
         self.double_out = bool(double_out)
-        self.options = options if isinstance(options, dict) else {}      # settings of a game in modes.py
+        self.options = options if isinstance(options, dict) else {}      # settings of a game in modes.py, of the bot, and the legs
+        self.to_win = option(self.options, "legs", 1, 1, MAX_LEGS) if start else 1        # a match: first to this many legs
+        level = option(self.options, "bot", 0, 0, LEVELS) if start else 0
+        self.bot = None            # the bot plays along as the last player (only in 301, 501 ...)
+        if level:
+            self.names = self.names[:3] + [f"Bot level {level}"]
+            self.bot = Bot(len(self.names) - 1, level, option(self.options, "follow", 1, 0, 1) == 1)
         self.reset()
 
+    def tournament(self, mode, double_out, names, options=None):
+        """Start a tournament. The first match begins when start_match() is called."""
+        options = dict(options) if isinstance(options, dict) else {}
+        options["bot"] = 0
+        if int(mode) < 2:
+            raise ValueError(f"no tournament of {mode}")
+        names = [str(n).strip()[:14] or f"Player {i + 1}" for i, n in enumerate(names)]
+        self._tour_match(Tournament(names, options.get("format")), mode, double_out, options)
+
+    def _tour_match(self, tour, mode, double_out, options):
+        self.configure(mode, double_out, [tour.names[p] for p in tour.players], options)
+        self.tour, self.hold, self.started = tour, True, True
+
+    def next_match(self):
+        """The match is over: its result goes into the table. The next one waits for start_match()."""
+        self.tour.result(self.legs, [self.thrown(0), self.thrown(1)])
+        if self.tour.winner is None:
+            whole = self.match_id
+            self._tour_match(self.tour, self.mode, self.double_out, self.options)
+            self.match_id = whole           # (one id for the whole tournament: an open menu is not closed)
+        else:
+            self.hold = True
+            self._event("win", "CHAMPION!", self.tour.names[self.tour.winner])
+
+    @property
+    def goes_on(self):
+        """The leg is over, and something comes after it by itself: the next leg, or the table of the tournament."""
+        return self.leg_over or self.finished and self.tour is not None and not self.hold
+
     def reset(self, rematch=False):
+        """A new match. (Most games are just one leg.)"""
         n = len(self.names)
-        self.starter = (self.starter + 1) % n if rematch else 0     # the starting player alternates
+        self.first = (self.first + 1) % n if rematch else 0      # who starts the first leg: the players take turns in a rematch too
+        self.legs = [0] * n                 # legs won
+        self.earlier = [(0, 0)] * n          # points and darts of everybody in the legs before this one
+        self.match_id = f"{time.time():.3f}-{next(_EVENT_IDS)}"
+        self._new_leg(self.first)
+
+    def next_leg(self):
+        """The leg is over but not the match: the next one. The players take turns to start."""
+        self.earlier = [self.thrown(i) for i in range(len(self.names))]
+        self._new_leg((self.starter + 1) % len(self.names))
+        self._event("start", f"LEG {sum(self.legs) + 1}", f"{self.name} starts")
+
+    @property
+    def leg_over(self):
+        """Has somebody won this leg, with more legs to come? (`finished` alone can also be the end of the match.)"""
+        return self.finished and self.start > 0 and max(self.legs) < self.to_win
+
+    def _new_leg(self, starter):
+        n = len(self.names)
+        self.starter = starter
         self.scores = [0 if self.cricket else self.start] * n
         self.marks = [{c: 0 for c in CRICKET} for _ in range(n)]
         self.history = [[] for _ in range(n)]
@@ -78,6 +138,8 @@ class Game:
         self._won_by_dart = False      # the last dart ended the game (not: its darts were pulled out)
         self.bull = None          # while throwing for the bull: {"who": players still throwing, "round": 1, 2 ...}
         self.event = {"id": next(_EVENT_IDS)}
+        if self.bot:
+            self.bot.reset()
 
     # -- who starts
     def begin_bull(self):
@@ -99,7 +161,11 @@ class Game:
 
     def _start_leg(self, i, announce=True):
         self.bull = None
+        if self.bot:
+            self.bot.reset()
         self.starter = self.cur = i
+        if not any(self.legs):
+            self.first = i
         self.turn = []
         if self.special:
             self.special.new_turn(i)
@@ -155,12 +221,23 @@ class Game:
     @property
     def turn_limit(self):
         """How many darts this turn has: 3, or one per player while throwing for the bull."""
-        return len(self.bull["who"]) if self.bull else self.special.limit(self) if self.special else 3
+        return 0 if self.hold else len(self.bull["who"]) if self.bull else self.special.limit(self) if self.special else 3
 
     # -- the turn in progress
     @property
     def name(self):
         return self.names[self.cur]
+
+    @property
+    def bot_up(self):
+        """Is it the bot's turn (or was the last turn of the game its turn)? Then the camera has nothing to count."""
+        return self.bot is not None and self.cur == self.bot.player
+
+    def bot_dart(self, k):
+        """Is dart k of this turn the bot's? (While throwing for the bull the others' darts are in the same turn.)"""
+        if self.bot and self.bull and k < len(self.bull["who"]):
+            return self.bull["who"][k] == self.bot.player
+        return self.bot_up
 
     @property
     def labels(self):
@@ -203,7 +280,7 @@ class Game:
 
     def set_dart(self, k, label):
         """Correct dart k of this turn by hand (or add it, if k is the next free place)."""
-        if label != "Miss" and label not in FIELDS:
+        if self.hold or label != "Miss" and label not in FIELDS:
             return False
         over, by_dart = self.finished, self._won_by_dart
         if not 0 <= k <= len(self.final_turn if over else self.turn):
@@ -229,6 +306,8 @@ class Game:
 
     def undo(self):
         """Take the last dart back."""
+        if self.hold:
+            return
         over = self.finished
         self._reopen()
         if self.turn:
@@ -247,7 +326,7 @@ class Game:
             self.special.corrected(self, before, over)
 
     def _save(self):
-        keys = ("scores", "marks", "history", "cur", "turn", "final_turn", "message", "finished", "winner", "event", "special", "clock")
+        keys = ("scores", "marks", "history", "cur", "turn", "final_turn", "message", "finished", "winner", "event", "special", "clock", "legs")
         return copy.deepcopy({k: getattr(self, k) for k in keys})
 
     def _restore(self, saved):
@@ -352,7 +431,9 @@ class Game:
                 self.scores[i] = new
                 if new == 0:
                     self.finished, self.winner = True, i
-                    self._event("win", "GAME SHOT!")
+                    self.legs[i] += 1
+                    what = " wins the leg" if self.leg_over else " wins the match" if self.to_win > 1 or self.tour else ""
+                    self._event("lose" if self.bot_up else "win", "GAME SHOT!", self.name + what)
                 elif total == 180:
                     self._event("180", "ONE HUNDRED AND EIGHTY!")
                 elif total >= 100:
@@ -366,6 +447,8 @@ class Game:
             self.leaderboards.put(self)
         self.turn = []
         if not self.finished:
+            if self.bot:
+                self.bot.reset()
             self.cur = (self.cur + 1) % len(self.names)
             if self.special:
                 while self.special.is_out(self.cur):
@@ -389,6 +472,8 @@ class Game:
         again = res["again"]
         self.bull = {"who": again, "round": self.bull["round"] + 1}
         self.turn = []
+        if self.bot:
+            self.bot.reset()
         self.cur = again[0]
         self.message = "Bull-off: " + " and ".join(self.names[i] for i in again) + " throw again"
         self._event("start", "THROW AGAIN", " and ".join(self.names[i] for i in again))
@@ -399,10 +484,21 @@ class Game:
             return None
         if self.cricket:
             return round(sum(e["total"] for e in h) / len(h), 2)   # marks per round
-        darts = 3 * len(h)       # 3-dart average; only the winning turn can really be shorter than 3 darts
+        points, darts = self.thrown(i, match=False)
+        return round(3 * points / darts, 1)
+
+    def thrown(self, i, match=True):
+        """Points and darts of player i in the finished turns of this match (or only of this leg)."""
+        h = self.history[i]
+        points, darts = self.earlier[i] if match else (0, 0)
+        darts += 3 * len(h)      # (only the winning turn can really be shorter than 3 darts)
         if self.finished and self.winner == i:
             darts -= 3 - len(h[-1]["darts"])
-        return round(3 * sum(e["total"] for e in h) / darts, 1)
+        return points + sum(e["total"] for e in h), darts
+
+    def _match_average(self, i):
+        points, darts = self.thrown(i) if self.start else (0, 0)
+        return round(3 * points / darts, 1) if darts else self.average(i)
 
     def _finish(self, score, darts):
         """How to finish this score, the best way first."""
@@ -424,12 +520,14 @@ class Game:
                 "score": score if count else self.scores[i],
                 "committed": self.scores[i],
                 "marks": [marks[c] for c in CRICKET],
-                "avg": self.average(i),
+                "avg": self._match_average(i),
                 "last": self.history[i][-1] if self.history[i] else None,
                 "turns": len(self.history[i]),
                 "time": round(self.clock["used"][i]),
                 "active": now,
                 "finish": ways[0] if ways else [],
+                "bot": {"level": self.bot.level, "avg": round(self.bot.average(self)), "top": level_average(self.bot.level)}
+                if self.bot and i == self.bot.player else None,
             })
         turn = []
         shown = self.turn or (self.final_turn if self.finished else [])
@@ -443,12 +541,15 @@ class Game:
             who, ways = self.names[i], self._finish(self.scores[i] if n > 1 else score, 3)
         won = self.winners() if self.finished else []
         return {
-            "mode": self.mode, "game_id": self.game_id, "cricket": CRICKET, "double_out": self.double_out,
+            "mode": self.mode, "match_id": self.match_id, "tour": dict(self.tour.to_dict(), hold=self.hold) if self.tour else None,
+            "game_id": self.game_id, "cricket": CRICKET, "double_out": self.double_out,
+            "legs": None if self.to_win == 1 else {
+                "to": self.to_win, "won": self.legs, "number": sum(self.legs) + (not self.finished), "more": self.leg_over},
             "special": self.special.to_dict(self) if self.special and not self.bull else None,
             "started": self.started, "finished": self.finished, "winner": self.winner,
             "winners": won, "winner_name": " and ".join(self.names[j] for j in won) if self.finished else None,
             "leaderboard": self.leaderboards.view(key_of(self)) if self.finished and self.leaderboards else None,
-            "cur": self.cur, "players": players,
+            "cur": self.cur, "players": players, "bot_up": self.bot_up and not self.finished,
             "turn": turn, "turn_total": sum(p for _, p in shown), "bust": bust, "complete": over and self.turn_limit > 0,
             "checkout": {"who": who, "ways": ways}, "event": self.event,
             "bull": None if not self.bull else {

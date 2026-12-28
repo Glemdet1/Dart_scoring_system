@@ -28,9 +28,9 @@ def local_ip():
         return "127.0.0.1"
 
 
-# files the pages may load: web/static/... (scripts) and web/sounds/... (the caller and the effects)
+# files the pages may load: web/static/... (scripts, pictures) and web/sounds/... (the caller and the effects)
 FILE_TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
-              ".mp3": "audio/mpeg", ".wav": "audio/wav", ".ogg": "audio/ogg", ".m4a": "audio/mp4"}
+              ".jpg": "image/jpeg", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".ogg": "audio/ogg", ".m4a": "audio/mp4"}
 
 
 def web_file(web, path):
@@ -109,6 +109,12 @@ class ScoreServer:
 
             def do_POST(self):
                 path = self.path.split("?")[0]
+                # (what was sent is read first, also when it is refused: Windows can cut the connection before the answer otherwise)
+                try:
+                    n = int(self.headers.get("Content-Length", 0))
+                    raw = self.rfile.read(n) if 0 <= n <= 100000 else None
+                except (ValueError, OSError):
+                    raw = None
                 if path != "/api/action" and not (path == "/api/calib" and calib):
                     return self._send(404, b"not found", "text/plain")
                 # Any website that is open on a device in the house could send something here, but a browser does not
@@ -116,10 +122,9 @@ class ScoreServer:
                 if self.headers.get_content_type() != "application/json":
                     return self._json({"ok": False, "error": "bad request: not application/json"}, 415)
                 try:
-                    n = int(self.headers.get("Content-Length", 0))
-                    if not 0 <= n <= 100000:
-                        raise ValueError("body too large")
-                    body = json.loads(self.rfile.read(n) or b"{}", parse_constant=_no_number)
+                    if raw is None:
+                        raise ValueError("no body, or too large")
+                    body = json.loads(raw or b"{}", parse_constant=_no_number)
                     if not isinstance(body, dict):
                         raise ValueError("body must be a JSON object")
                 except (ValueError, OSError) as e:
@@ -220,22 +225,42 @@ class CalibApi:
         return res
 
 
+def _bots_turn(a, game):
+    """Is this a button for the turn in progress, while the bot is throwing? Its darts cannot be corrected."""
+    kind = a.get("type")
+    if kind == "set":
+        try:
+            return game.bot_dart(int(a.get("index", 0)))
+        except (TypeError, ValueError):
+            return False
+    return kind in ("undo", "miss", "next") and game.bot_up
+
+
 def handle_action(a, scorer, game, frame, debug):
     """A button press from the scoreboard page. frame: the newest picture, None while the camera is lost."""
     kind = a.get("type")
-    if kind == "new":
-        game.configure(a.get("mode", "501"), a.get("double_out", True), a.get("names", ["Player 1"]),
-                       a.get("options"))
-        game.started = True
+    if _bots_turn(a, game):
+        if kind == "next" and not game.finished:
+            scorer.play_bot(0, at_once=True)
+        return
+    if kind == "new" and a.get("tournament"):
+        game.tournament(a.get("mode", "501"), a.get("double_out", True), a.get("names", []), a.get("options"))
         scorer.reset_darts()
-        start = a.get("start", "order")
+        debug.log(f"          new game: tournament ({game.tour.kind}), {game.tour.names} {game.mode}, legs: {game.to_win}")
+    elif kind == "new" or kind == "match" and game.hold and game.tour.now is not None:
+        if kind == "new":
+            game.configure(a.get("mode", "501"), a.get("double_out", True), a.get("names", ["Player 1"]),
+                           a.get("options"))
+        game.started, game.hold = True, False
+        scorer.reset_darts()
+        start = a.get("start") or game.options.get("start", "order")       # (a tournament keeps it for all its matches)
         if start == "bull" and len(game.names) > 1:
             game.begin_bull()
         elif start == "coin" and len(game.names) > 1:
             game.coin_flip()
         else:
             game.start_event()
-        debug.log(f"          new game: {game.names} {game.mode}, start: {start}"
+        debug.log(f"          new game: {game.names} {game.mode}, start: {start}, legs: {game.to_win}"
                   + (f" -> {game.names[game.cur]}" if start == "coin" else ""))
     elif kind == "starter":
         try:
@@ -243,9 +268,15 @@ def handle_action(a, scorer, game, frame, debug):
         except (TypeError, ValueError):
             return
     elif kind == "rematch" and game.finished:        # (not twice, when the button is tapped twice)
-        game.reset(rematch=True)
-        scorer.reset_darts()
-        game.start_event()
+        if game.goes_on:
+            scorer.go_on()
+        elif game.tour:                              # (the same players again, with a new draw)
+            game.tournament(game.mode, game.double_out, game.tour.names, game.options)
+            scorer.reset_darts()
+        else:
+            game.reset(rematch=True)
+            scorer.reset_darts()
+            game.start_event()
     elif kind == "ships":
         if game.hide_ships(a.get("player"), a.get("spots")):
             debug.log(f"          {game.names[a['player']]} has hidden the ships")
@@ -258,6 +289,8 @@ def handle_action(a, scorer, game, frame, debug):
         if kind == "set":
             try:
                 scorer.set_dart(int(a.get("index", 0)), str(a.get("label", "Miss")))
+                if game.bot:
+                    game.bot.due = None           # (time to look at it, or for the next correction)
             except (TypeError, ValueError):
                 return
         elif kind == "undo":

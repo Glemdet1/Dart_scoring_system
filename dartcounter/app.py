@@ -177,6 +177,7 @@ def _run(args, stop, on_ready, opened):
                 status["still"] = frame is not None and scorer.process(frame, t, src.last_full)
                 while actions:
                     handle_action(actions.pop(0), scorer, game, frame, debug)
+                scorer.play(t)
         except Exception:  # noqa: BLE001
             status["still"], text = False, traceback.format_exc()
             if text != error:      # (not the same one again for every picture)

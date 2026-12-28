@@ -34,11 +34,11 @@ page: on the PC, on a phone or on the TV. No special hardware. Made with Python,
 ## Games
 | | |
 |---|---|
-| Classic | 501 / 301 / 701 (double or straight out, with checkout suggestions), Cricket, Shanghai, Halve-It, Killer |
+| Classic | Tournament for 3 to 8 players (group or knockout), 501 / 301 / 701 (double or straight out, with checkout suggestions, first to 1 to 10 legs, and against a bot if you like: 10 levels from 20 to 65 points per turn, and it can follow how well you play), Cricket, Shanghai, Halve-It, Killer |
 | Training | Practise a finish, Around the clock, Doubles, Finish trainer, 9-dart high score |
 | Party games | Overload, Wizard Duel, Boss Fight, The Floor is Lava, Battleships, Chain Reaction, Random Target, Chaos Cards, Cheers |
 
-1 to 4 players (Battleships: 2). The first player starts, or you throw for the bull or flip a coin. The leaderboards keep the
+1 to 4 players (Battleships: 2, a tournament: up to 8). The first player starts, or you throw for the bull or flip a coin. The leaderboards keep the
 10 best results of most games.
 
 ## Running from the source code
@@ -61,7 +61,9 @@ by itself. See [`pi/README.md`](pi/README.md) for the shopping list and setup.
 |---|---|
 | `dartcounter/detector.py` | finds the darts in the picture: what differs from the empty board, and where exactly the point is |
 | `dartcounter/scorer.py` | makes scores of them: which darts are new, and when they are pulled out |
-| `dartcounter/game.py` | players, turns, corrections, 501 and Cricket |
+| `dartcounter/game.py` | players, turns, legs, corrections, 501 and Cricket |
+| `dartcounter/tournament.py` | the tournament: who plays whom, the tables and the winner |
+| `dartcounter/bot.py` | the bot: how well each level throws and what it aims at |
 | `dartcounter/rules.py`, `modes.py` | what every other game is built on, and the list of games. Most have a file of their own |
 | `dartcounter/server.py` | the web server: scoreboard, buttons, calibration |
 | `dartcounter/desktop.py`, `app/`, `build_app.bat` | the Windows program: window, icon, build script |

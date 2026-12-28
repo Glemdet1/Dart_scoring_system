@@ -62,6 +62,37 @@ def test_flight_that_comes_loose_later_is_not_a_new_dart():
     assert len(r.game.turn) == 1, r.game.turn
 
 
+def test_dart_in_the_air_does_not_count():
+    """(27 Dec: the camera caught the next dart in the air, a streak in one single picture. It counted as a Miss, and the
+    same dart counted once more when it landed)"""
+    r = Table(); sc = r.sc
+    r.show(); r.show((600, 300, False)); r.t += 1.6
+    find, now = sc.det.find, picture((600, 300, False))
+    air = now.copy(); cv2.line(air, (700, 60), (700, 170), (15, 15, 15), 7)
+    # (the search takes the streak for a dart only when it looks at what is new, as it did in the recorded games)
+    sc.det.find = lambda raw, known=None: [d for d in find(raw, known) if known is not None or d["tip"][0] < 650]
+    still, sc.gate.update = sc.gate.update, lambda frame, t: True
+    sc._time_to_read = lambda t: True
+    sc.process(air, r.t); r.t += 0.26
+    assert len(r.game.turn) == 1, r.game.turn
+    sc.gate.update, sc.det.find = still, find
+    del sc._time_to_read
+    r.show((600, 300, False)); assert len(r.game.turn) == 1, r.game.turn
+    r.show((600, 300, False), (700, 400, False)); assert len(r.game.turn) == 2, r.game.turn
+
+
+def test_a_dart_whose_tip_jumps_does_not_wait():
+    """(27 Dec: where darts touch, the camera's noise made the tip jump from reading to reading. The dart did not count
+    before the next one landed, and then only one of the two was found)"""
+    r = Table(); r.show(); r.show((600, 300, False)); find, n = r.sc.det.find, [0]
+    def jumpy(raw, known=None):
+        n[0] += 1
+        return [d if d["tip"][0] < 650 else {**d, "tip": (d["tip"][0], d["tip"][1] + 7 * (n[0] % 2))} for d in find(raw, known)]
+    r.sc.det.find = jumpy
+    r.show((600, 300, False), (700, 400, False), frames=16)
+    assert len(r.game.turn) == 2, r.game.turn
+
+
 def test_nothing_new_in_a_picture_that_did_not_change():
     """Whatever the search comes up with when it looks at the same picture again, it is no new dart."""
     r, other = Table(), Table()
@@ -71,6 +102,21 @@ def test_nothing_new_in_a_picture_that_did_not_change():
     r.sc.det.find = lambda raw, known=None: find(raw, known) + ([dict(other.sc.seen[0])] if known is not None else [])
     r.show((600, 300, False))
     assert len(r.game.turn) == 1, r.game.turn
+
+
+def test_a_dart_found_alone_and_glued_to_its_neighbour_is_one_dart():
+    """(28 Dec: a dart landed against a flight that looked different after it: both together came up as one more dart, with
+    the same scored point. It counts once: not twice, and not never)"""
+    r = Table(); det, length = r.sc.det, int(r.sc.det.dart_length((670, 253)))
+    alone = np.zeros(det.roi.shape, bool); x, y = 670 - det.x0, 253 - det.y0
+    alone[y - length:y - 12, x - 5:x + 5] = True
+    glued = alone.copy(); glued[y - length:y - length + 45, x:x + 40] = True
+    for lower in (252, 254):
+        dart = {"mask": alone, "tip": (670, 252), "score_tip": (670, 253), "dir": (0.0, 1.0)}
+        both = {"mask": glued, "tip": (653, 223), "score_tip": (671, lower), "dir": (0.0, 1.0)}
+        for new in ([dart, both], [both, dart]):
+            out = r.sc._drop_parts(new, None)
+            assert len(out) == 1 and out[0] is dart, (lower, len(out))
 
 
 def test_two_darts_side_by_side_are_two():

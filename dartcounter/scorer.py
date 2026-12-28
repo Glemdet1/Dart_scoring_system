@@ -14,6 +14,10 @@ RESCUE_AREA = 400     # pixels: this much appeared since the last reading but no
 PART_SHARE = 0.85     # a piece that lies this much inside another dart's outline is a part of that dart
 LEFT_PLACE = 0.15     # this much of a counted dart's outline is empty now: the dart moved
 TURNED_FITS = 0.7     # and this much of the outline is filled when it is turned like this: that is how the dart leans now
+# seconds the bot waits: before a dart, before the first dart of a game (after GAME ON, after the coin flip), with its last dart in
+# the board, and when you may want to correct something first
+BOT_WAITS = {"dart": 1.4, "game": 3.0, "coin": 6.5, "turn": 2.6, "correct": 6.0}
+LEG_WAIT = 7.0        # seconds from the darts being out to the next leg (or the table of the tournament): time to correct the last dart, and to walk back
 MAX_SHARE = 0.12      # more of the picture than this differs from the empty board: the light went off, no reading
 
 
@@ -38,6 +42,7 @@ class Scorer:
     def __init__(self, H, shape, game, log=print, snap=None):
         # H=None: not calibrated yet (calibrate in the browser). Nothing is counted until set_calibration().
         self.calibrated = H is not None
+        self.leg_due = None        # when the next leg starts by itself (see play)
         self.det = DartDetector(H if H is not None else self.placeholder_H(shape), shape)
         self.gate = StillnessGate()
         self.helper = None         # optional helper detector (see load_helper)
@@ -73,6 +78,8 @@ class Scorer:
         self.known = None          # where the darts of the last reading sit, a little widened
         self.known_core = None     # the same, not widened
         self.base = None           # the picture of the last reading with darts in it
+        self.last_read = None      # the picture of the last reading, whether it counted or not
+        self.same_n = 0            # so many readings in a row it has been the same
         self.settled = None        # the small picture at the last reading that counted
         self.pending = None        # the tips of the newest reading, and how many readings before it said the same
         self.pending_n = 0
@@ -113,6 +120,27 @@ class Scorer:
         self.wait_clear = self.wait_clear or bool(self.tips)
         self._clear_turn()
         self.tips = []
+
+    def go_on(self):
+        """The next leg, or the table of the tournament after a match."""
+        game, self.leg_due = self.game, None
+        self.reset_darts()
+        if game.leg_over:
+            game.next_leg()
+            self.log(f"          new game: leg {sum(game.legs) + 1}, {game.name} starts")
+        else:
+            game.next_match()
+            self.log(f"          new game: the tournament goes on, {' - '.join(game.names)}")
+
+    def play(self, t):
+        """Called all the time: what happens by itself, without a dart of a player."""
+        if not (self.game.goes_on and self.pulled) or self.need_empty:
+            self.leg_due = None
+        elif self.leg_due is None:
+            self.leg_due = t + LEG_WAIT
+        elif t >= self.leg_due:
+            self.go_on()
+        self.play_bot(t)
 
     def new_turn(self):
         """End the turn by hand. Without any dart it counts as a turn of 0 (all darts missed or fell out)."""
@@ -157,6 +185,7 @@ class Scorer:
 
     def _corrected(self):
         """After a correction: one entry for every dart of the turn, None for one that the camera did not see."""
+        self.leg_due = None              # (time to look at it, or for the next correction)
         n = len(self.game.final_turn if self.game.finished else self.game.turn)
         places = self.spots if self.pulled else self.darts
         if self.pulled or len(places) < n:
@@ -177,9 +206,46 @@ class Scorer:
         if self.pulled:
             return self.spots
         out = []
-        for d in self.darts:
-            out.append(self.det.rings.to_standard(*self.det.to_board(d["score_tip"])) if d else None)
+        for k, d in enumerate(self.darts):
+            bot = self.game.bot.spots.get(k) if self.game.bot else None
+            out.append(bot or (self.det.rings.to_standard(*self.det.to_board(d["score_tip"])) if d else None))
         return out
+
+    # -- the bot
+    def play_bot(self, t, at_once=False):
+        """Called all the time: throws the bot's next dart when it is due. at_once: finish its turn now (the button Next turn)."""
+        game, bot = self.game, self.game.bot
+        if not bot:
+            return
+        # a win of the player before the bot was taken back and the darts are out already: nothing else would end that turn
+        waits = self.pulled and game.turn and not game.bull and (game.cur + 1) % len(game.names) == bot.player
+        if game.finished or not (game.bot_up or waits) or self.calibrated and self.need_empty:
+            bot.due = None
+            return
+        full = len(game.turn) >= game.turn_limit or not game.bull and game.live()[1]        # (after a bust it stops)
+        if bot.due is None:
+            first = not any(game.history) and not game.turn
+            bot.due = t + (BOT_WAITS["correct"] if waits or full and game.bull else BOT_WAITS["turn"] if full else
+                           BOT_WAITS["coin"] if first and game.event.get("kind") == "coin" else BOT_WAITS["game"] if first else BOT_WAITS["dart"])
+        if t < bot.due and not at_once:
+            return
+        bot.due = None
+        if waits:
+            self._end_turn(t)
+        elif full:
+            clear = game.bull and bool(self.tips)       # (the players' darts for the bull are still in the board)
+            game.end_turn(self.positions())
+            self.wait_clear = self.wait_clear or clear
+            self._clear_turn()
+            self.log(f"          (bot) {game.message}  | scores {game.scores}")
+        else:
+            label, pts, bot.spots[len(game.turn)] = bot.throw(game)
+            self.darts.append(None)
+            game.add_dart(label, pts)
+            if game.finished:
+                self.log(f"          (bot) {game.message}  | scores {game.scores}")
+            elif at_once and not game.bull:
+                self.play_bot(t, True)
 
     # -- one picture of the camera
     def process(self, frame, t, full=None):
@@ -220,8 +286,18 @@ class Scorer:
         for d in seen:
             found |= d["mask"]
         kept = [d for d in self.seen if _share(raw, d) > 0.5 and _share(found, d) < 0.5]
-        # three readings in a row must agree (this ignores wobbling, blur and passing hands)
-        if not self._agrees([d["tip"] for d in seen + kept]):
+        # three readings in a row must agree (this ignores wobbling, blur and passing hands), or three pictures in a row must be
+        # the same: where darts touch, a little noise can make the tip jump from reading to reading for seconds
+        now, before = self.det.crop(frame), self.last_read
+        self.last_read = now
+        self.same_n = self.same_n + 1 if before is not None and self.det.changed(now, before) < CHANGED else 0
+        agree = self._agrees([d["tip"] for d in seen + kept])
+        # nothing may have changed since the reading before this one: the camera catches some darts in the air (a streak in
+        # one single picture), and the darts found in it can still be the same as before
+        if before is not None and self.same_n == 0:
+            self.pending_n = min(self.pending_n, 1)          # (the next reading that agrees counts)
+            return
+        if not agree and self.same_n < 2:
             return
         self.settled = self.gate.small
         if not seen:
@@ -238,8 +314,10 @@ class Scorer:
         if not self.wait_clear:
             new, fresh = self._find_new(frame, raw, seen, extras)
             new = [d for d in new if not any(_dist(d["tip"], p["tip"]) < SAME_DART for p in self.ignored)]
-            if new and self.game.finished:
-                self._refresh_markers(seen + kept)      # (they stay new: they count if the win is taken back)
+            if new and self.pulled and self.game.leg_over:
+                self.go_on()             # (somebody throws already)
+            if new and (self.game.finished or self.game.bot_up):
+                self._refresh_markers(seen + kept)      # (they stay new: they count if the win is taken back, or when the bot is ready)
                 return
             self._measure(new, raw, fresh)
             counted = self._count(self._drop_parts(new, fresh), t)
@@ -268,7 +346,7 @@ class Scorer:
 
     def _still_in_board(self, t):
         """The board looks empty: has the turn to go on anyway?"""
-        if self.game.turn:
+        if self.game.turn and not self.game.bot_up:
             if len(self.game.turn) < self.game.turn_limit:
                 # a turn with fewer than 3 darts only ends after the board has looked empty for a moment
                 # (a lost dart or a hand in front must not end it)
@@ -287,7 +365,9 @@ class Scorer:
     def _board_empty(self, frame, raw, t, full):
         """The darts are out: the turn is over, and this is how the empty board looks now."""
         turn, darts = self.game.turn, []
-        if turn and len(turn) < self.game.turn_limit and not self.pulled and not any(self.darts) and set(self.game.labels) == {"Miss"}:
+        if self.game.bot_up:
+            darts = self.darts            # (the bot ends its own turn)
+        elif turn and len(turn) < self.game.turn_limit and not self.pulled and not any(self.darts) and set(self.game.labels) == {"Miss"}:
             darts = self.darts            # (only misses entered by hand, for darts that bounced out: there are darts left to throw)
         elif turn:
             self._end_turn(t)
@@ -651,6 +731,11 @@ class Scorer:
     def _drop_parts(self, new, fresh):
         """Take out the pieces that are only a part of another dart: of one that came in the same reading, or of a
         counted one, unless the piece is really new since the last reading (then it is a dart right behind it)."""
+        # (the same dart twice: alone, and glued to its neighbour whose flight has another brightness now. The one whose own tip
+        # lies nearest to the scored point stays, and the other one is gone before anything is compared with it)
+        off = lambda x: _dist(x["tip"], _point(x))
+        new = [d for d in new if not any(o is not d and _dist(_point(o), _point(d)) < 4 and (o["mask"] & d["mask"]).any()
+                                         and off(o) < off(d) for o in new)]
         out = []
         for d in new:
             part = False
@@ -688,7 +773,7 @@ class Scorer:
             if lab == "Miss" and any(above(p, 120, 30) for p in now):
                 continue   # the flight of a dart that came in with it: it is often bigger than the dart
                            # itself, whose thin barrel hardly shows, so the size test above does not apply
-            if self.game.finished or any(_dist(d["tip"], p["tip"]) < 12 for p in now):
+            if self.game.finished or self.game.bot_up or any(_dist(d["tip"], p["tip"]) < 12 for p in now):
                 continue   # (the same dart found twice in this reading: by the classic method and by the helper)
             if len(self.game.turn) < self.game.turn_limit:
                 self.game.add_dart(lab, pts)

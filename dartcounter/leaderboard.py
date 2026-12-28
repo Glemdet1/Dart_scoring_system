@@ -67,6 +67,8 @@ def results(game):
     race = game.mode.isdigit() or game.mode in ("cricket", "clock", "doubles")
     out = []
     for i in [game.winner] if race else range(len(game.names)):
+        if game.bot and i == game.bot.player:
+            continue
         h = game.history[i]
         row = {"name": game.names[i], "score": game.scores[i]}
         if race:           # (every turn counts as three darts, except the one that finished)

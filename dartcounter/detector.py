@@ -112,6 +112,11 @@ class DartDetector:
         """Is there a full-size picture of this moment and of the empty board?"""
         return self.full is not None and self.ref_full is not None and self.full.shape[:2] == self.ref_full.shape
 
+    def changed(self, now, before):
+        """How many pixels differ between two cropped pictures?"""
+        gain = float(np.median(before[self.board])) / max(1.0, float(np.median(now[self.board])))
+        return np.count_nonzero((np.abs(np.clip(now * gain, 0, 255) - before) > self.thr) & self.roi)
+
     def look(self, frame, base=None):
         """The difference from the empty board (or from `base`, an earlier cropped picture,
         which shows only what is new), as a 0/255 picture."""
